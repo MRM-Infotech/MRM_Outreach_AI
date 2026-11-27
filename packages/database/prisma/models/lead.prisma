@@ -5,14 +5,16 @@ model Lead {
   normalizedBusinessName String
   website                String?
   normalizedDomain       String?
+  facebookUrl            String?
   businessCategory       String?
-  description            String?
+  location               String?
   country                String?
   state                  String?
   city                   String?
   postalCode             String?
   businessPhone          String?
   businessEmail          String?
+  normalizedEmail        String?
   rating                 Decimal?           @db.Decimal(3, 2)
   sourceName             String?
   sourceUrl              String?
@@ -37,6 +39,7 @@ model Lead {
 
   @@index([organizationId])
   @@index([organizationId, normalizedDomain])
+  @@index([organizationId, normalizedEmail])
   @@index([organizationId, normalizedBusinessName])
   @@index([organizationId, status])
   @@index([organizationId, verificationStatus])

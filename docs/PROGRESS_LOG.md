@@ -27,8 +27,25 @@
 
 ---
 
+## Phase 2: Multi-File Prisma Database Foundation
+- **Completed At:** 2026-11-27
+- **Architecture & Implementation Details:**
+  - **Single Source of Truth:** `packages/database/prisma/` houses the modular multi-file Prisma schema with `prismaSchemaFolder` preview feature enabled.
+  - **Modular Schema Organization:**
+    - `schema.prisma`: Client generator (`prisma-client-js`) and PostgreSQL datasource.
+    - `enums/`: `lead-enums.prisma`, `email-enums.prisma`, `ai-enums.prisma`, `common-enums.prisma`.
+    - `models/`: `lead.prisma`, `lead-contact.prisma`, `organization.prisma`, `user.prisma`, `membership.prisma`, `sending-account.prisma`, `campaign.prisma`, `email-draft.prisma`, `email-message.prisma`, `email-event.prisma`, `email-template.prisma`, `suppression.prisma`, `website-audit.prisma`, `ai-analysis.prisma`, `audit-log.prisma`, `usage-record.prisma`, `automation-job.prisma`.
+  - **Lead Model (7-Column CSV Mapping + Deduplication):**
+    - Directly supports: `businessName` (organization), `businessEmail` (email), `website` (website), `facebookUrl` (facebookUrl), `businessPhone` (phone), `businessCategory` (category), `location` / `city` / `state` / `country` (location).
+    - Normalized fields: `normalizedEmail`, `normalizedDomain`, `normalizedBusinessName`.
+    - Indexed for high-speed $O(1)$ duplicate lookups: `[organizationId, normalizedDomain]`, `[organizationId, normalizedEmail]`, `[organizationId, normalizedBusinessName]`.
+  - **Sharing & Verification:**
+    - Formatted and generated via `npx prisma format` & `npx prisma generate` in `@mrm/database`.
+    - Full typecheck passed cleanly in `apps/api` via `@prisma/client` and `PrismaService`.
+
+---
+
 ## Next Steps
-- **Phase 2:** Multi-File Prisma Database Foundation (`schema.prisma` modular models & enums).
-- **Phase 3:** Core CRM Module Implementation (Companies, Contacts & Leads in NestJS + shadcn/ui).
-- **Phase 4:** CSV Ingestion Engine & Deduplication.
+- **Phase 3:** Core CRM Module Implementation (Companies, Contacts & Leads in NestJS + shadcn/ui Data Table).
+- **Phase 4:** CSV Ingestion Engine & Deduplication Pipeline.
 - **Phase 5:** AI Worker & Cold Outreach Engine.
