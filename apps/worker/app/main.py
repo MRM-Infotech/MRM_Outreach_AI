@@ -1,6 +1,11 @@
 from fastapi import FastAPI
 from app.core.config import settings
 from app.schemas.job_schemas import WebsiteAuditRequest, WebsiteAuditResult, AiAnalysisRequest, AiAnalysisResult
+from app.ai.email_generator import (
+    EmailGenerationRequest,
+    EmailGenerationResponse,
+    generate_cold_email,
+)
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -15,6 +20,10 @@ async def health_check():
         "service": "mrm-worker",
         "environment": settings.ENVIRONMENT
     }
+
+@app.post("/ai/generate-email", response_model=EmailGenerationResponse)
+async def api_generate_email(payload: EmailGenerationRequest):
+    return generate_cold_email(payload, api_key=settings.GEMINI_API_KEY)
 
 @app.post("/jobs/audit", response_model=WebsiteAuditResult)
 async def process_audit(payload: WebsiteAuditRequest):

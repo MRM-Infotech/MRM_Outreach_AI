@@ -22,6 +22,7 @@ import { EmailDraftsModule } from './modules/email-drafts/email-drafts.module';
 import { CampaignsModule } from './modules/campaigns/campaigns.module';
 import { CampaignRecipientsModule } from './modules/campaign-recipients/campaign-recipients.module';
 import { SendingAccountsModule } from './modules/sending-accounts/sending-accounts.module';
+import { SmtpAccountsModule } from './modules/smtp-accounts/smtp-accounts.module';
 import { EmailDeliveryModule } from './modules/email-delivery/email-delivery.module';
 import { EmailEventsModule } from './modules/email-events/email-events.module';
 import { SuppressionsModule } from './modules/suppressions/suppressions.module';
@@ -48,6 +49,7 @@ import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
     CampaignsModule,
     CampaignRecipientsModule,
     SendingAccountsModule,
+    SmtpAccountsModule,
     EmailDeliveryModule,
     EmailEventsModule,
     SuppressionsModule,
