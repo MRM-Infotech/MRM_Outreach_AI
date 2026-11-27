@@ -26,6 +26,7 @@ const navItems: NavItem[] = [
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { label: 'Leads', href: '/leads', icon: Users },
   { label: 'Pipeline', href: '/pipeline', icon: Kanban },
+  { label: 'AI Analysis', href: '/analysis', icon: Sparkles },
   { label: 'Campaigns', href: '/campaigns', icon: Send },
   { label: 'Settings', href: '/settings', icon: Settings },
 ];
