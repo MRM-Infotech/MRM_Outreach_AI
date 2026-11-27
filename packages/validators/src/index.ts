@@ -11,7 +11,7 @@ export const leadImportSchema = z.object({
   state: z.string().optional(),
   country: z.string().optional(),
   notes: z.string().optional(),
-  customData: z.record(z.any()).optional(),
+  customData: z.record(z.string(), z.any()).optional(),
 });
 
 export const createCampaignSchema = z.object({
