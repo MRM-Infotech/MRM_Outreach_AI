@@ -1,4 +1,4 @@
-﻿export default function SendingAccountsPage() {
+export default function SendingAccountsPage() {
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold tracking-tight">Sending Accounts</h1>
