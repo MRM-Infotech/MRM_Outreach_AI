@@ -15,6 +15,8 @@ model Lead {
   businessPhone          String?
   businessEmail          String?
   normalizedEmail        String?
+  problem                String?
+  aiSummary              String?
   rating                 Decimal?           @db.Decimal(3, 2)
   sourceName             String?
   sourceUrl              String?
@@ -22,6 +24,7 @@ model Lead {
   status                 LeadStatus         @default(NEW)
   verificationStatus     VerificationStatus @default(UNKNOWN)
   isArchived             Boolean            @default(false)
+  deletedAt              DateTime?
   customData             Json?
   lastAnalyzedAt         DateTime?
   createdAt              DateTime           @default(now())
@@ -36,6 +39,7 @@ model Lead {
   aiAnalyses         AiAnalysis[]
   emailDrafts        EmailDraft[]
   campaignRecipients CampaignRecipient[]
+  emailLogs          EmailLog[]
 
   @@index([organizationId])
   @@index([organizationId, normalizedDomain])
@@ -43,6 +47,7 @@ model Lead {
   @@index([organizationId, normalizedBusinessName])
   @@index([organizationId, status])
   @@index([organizationId, verificationStatus])
+  @@index([organizationId, deletedAt])
   @@index([createdAt])
   @@map("leads")
 }

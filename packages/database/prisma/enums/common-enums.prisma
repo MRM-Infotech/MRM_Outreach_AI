@@ -17,3 +17,23 @@ enum JobStatus {
   FAILED
   CANCELLED
 }
+
+enum ScrapeJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum EmailStatus {
+  PENDING
+  QUEUED
+  SENT
+  DELIVERED
+  BOUNCED
+  COMPLAINT
+  OPENED
+  CLICKED
+  REPLIED
+  FAILED
+}

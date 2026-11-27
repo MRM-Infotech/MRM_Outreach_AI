@@ -20,6 +20,9 @@ model Campaign {
   createdBy      User                @relation("CampaignCreator", fields: [createdById], references: [id], onDelete: Restrict)
   approvedBy     User?               @relation("CampaignApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   recipients     CampaignRecipient[]
+  emailLogs      EmailLog[]
+  smtpAccountId  String?
+  smtpAccount    SmtpAccount?        @relation(fields: [smtpAccountId], references: [id], onDelete: SetNull)
 
   @@index([organizationId])
   @@index([organizationId, status])

@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
-import { PrismaModule } from './database/prisma/prisma.module';
+import { PrismaModule } from './prisma/prisma.module';
 
 // Integrations
 import { GeminiProvider } from './integrations/ai/gemini.provider';

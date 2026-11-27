@@ -1,0 +1,27 @@
+model SmtpAccount {
+  id                   String   @id @default(uuid())
+  organizationId       String
+  displayName          String
+  fromName             String
+  fromEmail            String
+  replyToEmail         String?
+  host                 String
+  port                 Int      @default(587)
+  secure               Boolean  @default(false)
+  username             String
+  passwordEncrypted    String
+  dailyLimit           Int      @default(200)
+  usedToday            Int      @default(0)
+  isActive             Boolean  @default(true)
+  lastUsedAt           DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  campaigns    Campaign[]
+  emailLogs    EmailLog[]
+
+  @@index([organizationId])
+  @@index([organizationId, isActive])
+  @@map("smtp_accounts")
+}

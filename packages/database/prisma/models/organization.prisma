@@ -26,6 +26,9 @@ model Organization {
   automationJobs    AutomationJob[]
   usageRecords      UsageRecord[]
   auditLogs         AuditLog[]
+  smtpAccounts      SmtpAccount[]
+  emailLogs         EmailLog[]
+  scrapeJobs        ScrapeJob[]
 
   @@map("organizations")
 }
