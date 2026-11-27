@@ -7,11 +7,14 @@ import {
   LayoutDashboard,
   Users,
   Kanban,
+  Sparkles,
+  PenTool,
+  FileText,
+  ShieldBan,
   Send,
   Settings,
   AlertTriangle,
   LogOut,
-  Sparkles,
 } from 'lucide-react';
 import { clearAuthSession, getStoredUser, User } from '@/lib/auth-api';
 import { Button } from '@/components/ui/button';
@@ -27,7 +30,10 @@ const navItems: NavItem[] = [
   { label: 'Leads', href: '/leads', icon: Users },
   { label: 'Pipeline', href: '/pipeline', icon: Kanban },
   { label: 'AI Analysis', href: '/analysis', icon: Sparkles },
+  { label: 'Email Studio', href: '/email-studio', icon: PenTool },
+  { label: 'Templates', href: '/templates', icon: FileText },
   { label: 'Campaigns', href: '/campaigns', icon: Send },
+  { label: 'Suppressions', href: '/suppressions', icon: ShieldBan },
   { label: 'Settings', href: '/settings', icon: Settings },
 ];
 
