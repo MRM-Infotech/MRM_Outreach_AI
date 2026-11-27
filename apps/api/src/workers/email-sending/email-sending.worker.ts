@@ -8,6 +8,6 @@ export class EmailSendingWorker {
   constructor(private readonly prisma: PrismaService) {}
 
   async processJob(jobId: string): Promise<void> {
-    this.logger.log(\Processing job \\);
+    this.logger.log(`Processing email sending job: ${jobId}`);
   }
 }
