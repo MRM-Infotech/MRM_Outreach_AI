@@ -29,6 +29,7 @@ import { SuppressionsModule } from './modules/suppressions/suppressions.module';
 import { AutomationModule } from './modules/automation/automation.module';
 import { UsageModule } from './modules/usage/usage.module';
 import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
 
 @Module({
   imports: [
@@ -56,6 +57,7 @@ import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
     AutomationModule,
     UsageModule,
     AuditLogsModule,
+    DashboardModule,
   ],
   providers: [GeminiProvider, SesProvider],
   exports: [GeminiProvider, SesProvider],

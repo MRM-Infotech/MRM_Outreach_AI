@@ -123,7 +123,7 @@ export class CampaignsService {
 
   async generateDrafts(campaignId: string, orgId?: string) {
     const campaign = await this.findOne(campaignId, orgId);
-    const workerUrl = process.env.WORKER_URL || 'http://localhost:8000';
+    const workerUrl = process.env.WORKER_URL || 'http://localhost:8001';
 
     const pendingLogs = campaign.emailLogs.filter(
       (log) => log.status === 'PENDING' || log.body.includes('not yet generated'),
