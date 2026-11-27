@@ -1,0 +1,65 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum LeadStatus {
+  new
+  contacted
+  replied
+  qualified
+  unsubscribed
+  bounced
+}
+
+enum CampaignStatus {
+  draft
+  active
+  paused
+  completed
+}
+
+model Lead {
+  id           String      @id @default(uuid())
+  businessName String
+  contactName  String?
+  email        String      @unique
+  phone        String?
+  website      String?
+  address      String?
+  industry     String?
+  source       String      // google_maps, csv_import, manual
+  status       LeadStatus  @default(new)
+  notes        String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+}
+
+model Campaign {
+  id          String         @id @default(uuid())
+  name        String
+  subject     String
+  body        String
+  status      CampaignStatus @default(draft)
+  scheduledAt DateTime?
+  sentCount   Int            @default(0)
+  openCount   Int            @default(0)
+  replyCount  Int            @default(0)
+  bounceCount Int            @default(0)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+}
+
+model EmailTemplate {
+  id        String   @id @default(uuid())
+  name      String
+  subject   String
+  body      String
+  variables String[] @default([])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
