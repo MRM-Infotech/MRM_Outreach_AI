@@ -42,6 +42,10 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+# Local Reference Libraries (Read-Only)
+twenty/
+../twenty/
+
 # Testing
 coverage/
 .nyc_output/
