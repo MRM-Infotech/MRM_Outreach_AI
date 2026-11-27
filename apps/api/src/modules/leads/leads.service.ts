@@ -14,6 +14,10 @@ import {
   ImportPreviewRowDto,
 } from './dto/import-lead.dto';
 import {
+  CreateLeadActivityDto,
+  UpdateLeadStageDto,
+} from './dto/lead-activity.dto';
+import {
   parseAndMapCsv,
   normalizeEmail,
   normalizeDomain,
@@ -423,5 +427,73 @@ export class LeadsService {
       updatedCount,
       failedRows,
     };
+  }
+
+  // --- Kanban Stage Transitions & Timeline Activities ---
+
+  async updateStage(id: string, dto: UpdateLeadStageDto, orgId?: string) {
+    const lead = await this.findOne(id, orgId);
+    const oldStatus = lead.status;
+    const newStatus = dto.status;
+
+    if (oldStatus === newStatus) {
+      return lead;
+    }
+
+    const updated = await this.prisma.lead.update({
+      where: { id },
+      data: { status: newStatus },
+    });
+
+    // Automatically record stage change in timeline activity (Twenty CRM pattern)
+    await this.prisma.leadActivity.create({
+      data: {
+        leadId: id,
+        type: 'STAGE_CHANGE',
+        title: `Moved from ${oldStatus} to ${newStatus}`,
+        content: `Stage transitioned from ${oldStatus} to ${newStatus} in pipeline.`,
+        metadata: { oldStatus, newStatus },
+      },
+    });
+
+    return updated;
+  }
+
+  async getActivities(leadId: string, orgId?: string) {
+    await this.findOne(leadId, orgId);
+
+    return this.prisma.leadActivity.findMany({
+      where: { leadId },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async createActivity(leadId: string, dto: CreateLeadActivityDto, orgId?: string) {
+    await this.findOne(leadId, orgId);
+
+    return this.prisma.leadActivity.create({
+      data: {
+        leadId,
+        type: dto.type,
+        title: dto.title,
+        content: dto.content,
+        dueDate: dto.dueDate ? new Date(dto.dueDate) : null,
+      },
+    });
+  }
+
+  async toggleActivityComplete(activityId: string) {
+    const activity = await this.prisma.leadActivity.findUnique({
+      where: { id: activityId },
+    });
+
+    if (!activity) {
+      throw new NotFoundException(`Activity with ID "${activityId}" not found`);
+    }
+
+    return this.prisma.leadActivity.update({
+      where: { id: activityId },
+      data: { isCompleted: !activity.isCompleted },
+    });
   }
 }

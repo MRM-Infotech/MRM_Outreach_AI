@@ -18,6 +18,7 @@ import { CreateLeadDto } from './dto/create-lead.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 import { QueryLeadsDto } from './dto/query-leads.dto';
 import { CommitImportDto } from './dto/import-lead.dto';
+import { CreateLeadActivityDto, UpdateLeadStageDto } from './dto/lead-activity.dto';
 
 @Controller('leads')
 export class LeadsController {
@@ -94,5 +95,38 @@ export class LeadsController {
     @Headers('x-organization-id') orgId?: string,
   ) {
     return this.leadsService.commitCsvImport(dto, orgId);
+  }
+
+  // --- Kanban Stage Transitions & Timeline Activities ---
+
+  @Patch(':id/stage')
+  updateStage(
+    @Param('id') id: string,
+    @Body() dto: UpdateLeadStageDto,
+    @Headers('x-organization-id') orgId?: string,
+  ) {
+    return this.leadsService.updateStage(id, dto, orgId);
+  }
+
+  @Get(':id/activities')
+  getActivities(
+    @Param('id') id: string,
+    @Headers('x-organization-id') orgId?: string,
+  ) {
+    return this.leadsService.getActivities(id, orgId);
+  }
+
+  @Post(':id/activities')
+  createActivity(
+    @Param('id') id: string,
+    @Body() dto: CreateLeadActivityDto,
+    @Headers('x-organization-id') orgId?: string,
+  ) {
+    return this.leadsService.createActivity(id, dto, orgId);
+  }
+
+  @Patch('activities/:activityId/toggle')
+  toggleActivityComplete(@Param('activityId') activityId: string) {
+    return this.leadsService.toggleActivityComplete(activityId);
   }
 }

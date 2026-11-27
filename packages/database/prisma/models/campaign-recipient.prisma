@@ -15,11 +15,11 @@ model CampaignRecipient {
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
-  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  campaign     Campaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  lead         Lead           @relation(fields: [leadId], references: [id], onDelete: Restrict)
-  contact      LeadContact?   @relation(fields: [contactId], references: [id], onDelete: SetNull)
-  emailDraft   EmailDraft?    @relation(fields: [emailDraftId], references: [id], onDelete: SetNull)
+  organization  Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  campaign      Campaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  lead          Lead           @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  contact       LeadContact?   @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  emailDraft    EmailDraft?    @relation(fields: [emailDraftId], references: [id], onDelete: SetNull)
   emailMessages EmailMessage[]
 
   @@unique([campaignId, normalizedEmail])

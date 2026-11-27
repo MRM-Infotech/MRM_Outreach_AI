@@ -40,6 +40,7 @@ model Lead {
   emailDrafts        EmailDraft[]
   campaignRecipients CampaignRecipient[]
   emailLogs          EmailLog[]
+  activities         LeadActivity[]
 
   @@index([organizationId])
   @@index([organizationId, normalizedDomain])

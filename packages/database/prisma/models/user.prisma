@@ -11,9 +11,9 @@ model User {
 
   memberships       Membership[]
   leadNotes         LeadNote[]
-  createdCampaigns  Campaign[]     @relation("CampaignCreator")
-  approvedCampaigns Campaign[]     @relation("CampaignApprover")
-  approvedDrafts    EmailDraft[]   @relation("DraftApprover")
+  createdCampaigns  Campaign[]   @relation("CampaignCreator")
+  approvedCampaigns Campaign[]   @relation("CampaignApprover")
+  approvedDrafts    EmailDraft[] @relation("DraftApprover")
   auditLogs         AuditLog[]
 
   @@index([email])

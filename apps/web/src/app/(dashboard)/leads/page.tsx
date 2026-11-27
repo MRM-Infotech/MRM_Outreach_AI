@@ -47,6 +47,8 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
+import { LeadDetailSheet } from "@/components/leads/lead-detail-sheet";
+
 const STATUS_OPTIONS = [
   "ALL",
   "NEW",
@@ -74,6 +76,7 @@ export default function LeadsPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [editingLead, setEditingLead] = useState<Lead | null>(null);
+  const [detailLead, setDetailLead] = useState<Lead | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Form State
@@ -305,7 +308,11 @@ export default function LeadsPage() {
               </TableRow>
             ) : (
               leads.map((lead) => (
-                <TableRow key={lead.id}>
+                <TableRow
+                  key={lead.id}
+                  className="cursor-pointer hover:bg-zinc-50/80 dark:hover:bg-zinc-900/80"
+                  onClick={() => setDetailLead(lead)}
+                >
                   <TableCell className="font-medium">
                     <div className="font-semibold text-zinc-900 dark:text-zinc-100">
                       {lead.businessName}
@@ -380,7 +387,7 @@ export default function LeadsPage() {
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex items-center justify-end gap-1">
+                    <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                       <Button
                         variant="ghost"
                         size="icon"
@@ -570,6 +577,13 @@ export default function LeadsPage() {
         open={isImportOpen}
         onOpenChange={setIsImportOpen}
         onSuccess={fetchLeads}
+      />
+      {/* Lead Detail Drawer */}
+      <LeadDetailSheet
+        lead={detailLead}
+        open={!!detailLead}
+        onClose={() => setDetailLead(null)}
+        onLeadUpdated={fetchLeads}
       />
     </div>
   );

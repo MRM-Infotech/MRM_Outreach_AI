@@ -1,3 +1,11 @@
+enum ActivityType {
+  NOTE
+  STAGE_CHANGE
+  EMAIL_SENT
+  CALL
+  FOLLOW_UP
+}
+
 enum LeadStatus {
   NEW
   READY
