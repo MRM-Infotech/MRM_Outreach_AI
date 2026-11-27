@@ -40,13 +40,15 @@ import {
 interface ImportCsvDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSuccess: () => void;
+  onSuccess?: () => void;
+  onImportSuccess?: () => void;
 }
 
 export function ImportCsvDialog({
   open,
   onOpenChange,
   onSuccess,
+  onImportSuccess,
 }: ImportCsvDialogProps) {
   const [step, setStep] = useState<1 | 2>(1);
   const [file, setFile] = useState<File | null>(null);
@@ -115,7 +117,8 @@ export function ImportCsvDialog({
         toast.warning(`${res.failedRows.length} rows encountered issues.`);
       }
 
-      onSuccess();
+      if (onSuccess) onSuccess();
+      if (onImportSuccess) onImportSuccess();
       onOpenChange(false);
       handleReset();
     } catch (err: any) {

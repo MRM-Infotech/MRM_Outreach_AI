@@ -8,10 +8,12 @@ import {
   Delete,
   Query,
   Headers,
+  Res,
   UseInterceptors,
   UploadedFile,
   BadRequestException,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { LeadsService } from './leads.service';
 import { CreateLeadDto } from './dto/create-lead.dto';
@@ -19,6 +21,7 @@ import { UpdateLeadDto } from './dto/update-lead.dto';
 import { QueryLeadsDto } from './dto/query-leads.dto';
 import { CommitImportDto } from './dto/import-lead.dto';
 import { CreateLeadActivityDto, UpdateLeadStageDto } from './dto/lead-activity.dto';
+import { BulkUpdateStatusDto, BulkDeleteLeadsDto } from './dto/bulk-leads.dto';
 
 @Controller('leads')
 export class LeadsController {
@@ -30,6 +33,47 @@ export class LeadsController {
     @Headers('x-organization-id') orgId?: string,
   ) {
     return this.leadsService.findAll(query, orgId);
+  }
+
+  // --- Static routes placed ABOVE :id to prevent Express route hijacking ---
+
+  @Get('filters/options')
+  getFilterOptions(@Headers('x-organization-id') orgId?: string) {
+    return this.leadsService.getFilterOptions(orgId);
+  }
+
+  @Get('export')
+  async exportCsv(
+    @Query() query: QueryLeadsDto,
+    @Query('leadIds') leadIdsStr?: string,
+    @Headers('x-organization-id') orgId?: string,
+    @Res() res?: Response,
+  ) {
+    const leadIds = leadIdsStr ? leadIdsStr.split(',').filter(Boolean) : undefined;
+    const csvData = await this.leadsService.exportCsv(query, leadIds, orgId);
+
+    if (res) {
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="mrm-outreach-leads.csv"');
+      return res.status(200).send(csvData);
+    }
+    return csvData;
+  }
+
+  @Post('bulk/status')
+  bulkUpdateStatus(
+    @Body() dto: BulkUpdateStatusDto,
+    @Headers('x-organization-id') orgId?: string,
+  ) {
+    return this.leadsService.bulkUpdateStatus(dto, orgId);
+  }
+
+  @Post('bulk/delete')
+  bulkRemove(
+    @Body() dto: BulkDeleteLeadsDto,
+    @Headers('x-organization-id') orgId?: string,
+  ) {
+    return this.leadsService.bulkRemove(dto, orgId);
   }
 
   @Get(':id')

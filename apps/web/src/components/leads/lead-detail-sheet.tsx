@@ -33,6 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { AiIntelligencePanel } from "@/components/analysis/ai-intelligence-panel";
+import { LeadContactsPanel } from "@/components/leads/lead-contacts-panel";
 
 interface LeadDetailSheetProps {
   lead: (Lead & { problem?: string | null; aiSummary?: string | null }) | null;
@@ -49,7 +50,7 @@ export function LeadDetailSheet({
   onOpenChange,
   onLeadUpdated,
 }: LeadDetailSheetProps) {
-  const [activeTab, setActiveTab] = useState<"ai" | "timeline">("ai");
+  const [activeTab, setActiveTab] = useState<"ai" | "contacts" | "timeline">("ai");
   const [activities, setActivities] = useState<LeadActivity[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -187,6 +188,17 @@ export function LeadDetailSheet({
           </button>
           <button
             type="button"
+            onClick={() => setActiveTab("contacts")}
+            className={`flex items-center gap-1.5 pb-2.5 px-3 text-xs font-medium border-b-2 transition-colors ${activeTab === "contacts"
+                ? "border-blue-500 text-blue-400 font-semibold"
+                : "border-transparent text-neutral-400 hover:text-neutral-200"
+              }`}
+          >
+            <Tag className="h-3.5 w-3.5" />
+            Contacts
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab("timeline")}
             className={`flex items-center gap-1.5 pb-2.5 px-3 text-xs font-medium border-b-2 transition-colors ${activeTab === "timeline"
                 ? "border-blue-500 text-blue-400 font-semibold"
@@ -202,6 +214,8 @@ export function LeadDetailSheet({
         <div className="flex-1 overflow-y-auto p-5 space-y-6">
           {activeTab === "ai" ? (
             <AiIntelligencePanel lead={lead} onUpdated={onLeadUpdated} />
+          ) : activeTab === "contacts" ? (
+            <LeadContactsPanel leadId={lead.id} />
           ) : (
             <>
               {/* Lead Details Grid */}

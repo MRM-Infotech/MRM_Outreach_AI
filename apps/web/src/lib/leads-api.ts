@@ -60,36 +60,55 @@ export interface ImportPreviewRow {
     location?: string;
     problem?: string;
   };
-  status: 'NEW' | 'DUPLICATE_DB' | 'DUPLICATE_FILE' | 'INVALID';
-  reason?: string;
+  validationErrors?: string[];
+  duplicateStatus?: 'NEW' | 'EXACT_EMAIL' | 'DOMAIN_MATCH' | 'NAME_MATCH';
   existingLeadId?: string;
-  normalizedEmail?: string | null;
-  normalizedDomain?: string | null;
+  status?: 'NEW' | 'DUPLICATE_DB' | 'DUPLICATE_FILE' | 'INVALID';
+  reason?: string;
 }
 
 export interface CsvPreviewResponse {
   totalRows: number;
+  validRowsCount: number;
   validCount: number;
   duplicateCount: number;
   invalidCount: number;
-  detectedHeaders: string[];
+  errorCount: number;
+  headers: string[];
+  fieldMapping: Record<string, string>;
+  previewRows: ImportPreviewRow[];
   rows: ImportPreviewRow[];
 }
 
 export interface CommitImportResponse {
+  success: boolean;
   importedCount: number;
   skippedCount: number;
   updatedCount: number;
-  failedRows: { rowNumber: number; reason: string }[];
+  failedRows?: any[];
+}
+
+export interface FilterOptionsResponse {
+  categories: string[];
+  locations: string[];
 }
 
 export async function getLeads(params?: {
-  search?: string;
-  status?: string;
   page?: number;
   limit?: number;
+  search?: string;
+  status?: string;
+  category?: string;
+  location?: string;
+  hasEmail?: string;
+  hasWebsite?: string;
 }): Promise<LeadsResponse> {
   const response = await apiClient.get<LeadsResponse>('/leads', { params });
+  return response.data;
+}
+
+export async function getLeadFilterOptions(): Promise<FilterOptionsResponse> {
+  const response = await apiClient.get<FilterOptionsResponse>('/leads/filters/options');
   return response.data;
 }
 
@@ -108,21 +127,84 @@ export async function updateLead(id: string, data: Partial<LeadFormData>): Promi
   return response.data;
 }
 
-export async function deleteLead(id: string): Promise<Lead> {
-  const response = await apiClient.delete<Lead>(`/leads/${id}`);
+export async function deleteLead(id: string): Promise<void> {
+  await apiClient.delete(`/leads/${id}`);
+}
+
+export async function bulkUpdateLeadStatus(
+  leadIds: string[],
+  status: Lead['status']
+): Promise<{ updatedCount: number }> {
+  const response = await apiClient.post<{ updatedCount: number }>('/leads/bulk/status', {
+    leadIds,
+    status,
+  });
   return response.data;
+}
+
+export async function bulkDeleteLeads(leadIds: string[]): Promise<{ deletedCount: number }> {
+  const response = await apiClient.post<{ deletedCount: number }>('/leads/bulk/delete', {
+    leadIds,
+  });
+  return response.data;
+}
+
+export async function exportLeadsCsv(params?: {
+  leadIds?: string[];
+  search?: string;
+  status?: string;
+  category?: string;
+  location?: string;
+  hasEmail?: string;
+  hasWebsite?: string;
+}): Promise<void> {
+  const queryParams: any = { ...params };
+  if (params?.leadIds && params.leadIds.length > 0) {
+    queryParams.leadIds = params.leadIds.join(',');
+  }
+
+  const response = await apiClient.get('/leads/export', {
+    params: queryParams,
+    responseType: 'blob',
+  });
+
+  const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', `mrm-outreach-leads-${new Date().toISOString().split('T')[0]}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
 }
 
 export async function previewCsvImport(file: File): Promise<CsvPreviewResponse> {
   const formData = new FormData();
   formData.append('file', file);
 
-  const response = await apiClient.post<CsvPreviewResponse>('/leads/import/preview', formData, {
+  const response = await apiClient.post<any>('/leads/import/preview', formData, {
     headers: {
       'Content-Type': 'multipart/form-data',
     },
   });
-  return response.data;
+
+  const res = response.data;
+  const rows = res.rows || res.previewRows || [];
+  const validCount = res.validCount ?? res.validRowsCount ?? rows.filter((r: any) => r.status === 'NEW' || !r.validationErrors?.length).length;
+  const invalidCount = res.invalidCount ?? res.errorCount ?? 0;
+
+  return {
+    ...res,
+    rows,
+    previewRows: rows,
+    validCount,
+    validRowsCount: validCount,
+    invalidCount,
+  };
+}
+
+export async function uploadCsvPreview(file: File): Promise<CsvPreviewResponse> {
+  return previewCsvImport(file);
 }
 
 export async function commitCsvImport(payload: {

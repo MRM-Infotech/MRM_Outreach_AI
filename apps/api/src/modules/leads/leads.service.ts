@@ -5,6 +5,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { LeadStatus } from '@prisma/client';
 import { CreateLeadDto } from './dto/create-lead.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 import { QueryLeadsDto } from './dto/query-leads.dto';
@@ -58,6 +59,26 @@ export class LeadsService {
 
     if (query.status) {
       where.status = query.status;
+    }
+
+    if (query.category && query.category !== 'ALL') {
+      where.businessCategory = query.category;
+    }
+
+    if (query.location && query.location !== 'ALL') {
+      where.location = query.location;
+    }
+
+    if (query.hasEmail === 'true') {
+      where.businessEmail = { not: null };
+    } else if (query.hasEmail === 'false') {
+      where.businessEmail = null;
+    }
+
+    if (query.hasWebsite === 'true') {
+      where.website = { not: null };
+    } else if (query.hasWebsite === 'false') {
+      where.website = null;
     }
 
     if (query.search && query.search.trim()) {
@@ -495,5 +516,153 @@ export class LeadsService {
       where: { id: activityId },
       data: { isCompleted: !activity.isCompleted },
     });
+  }
+
+  async getFilterOptions(orgId?: string) {
+    const organizationId = await this.getOrCreateDefaultOrgId(orgId);
+
+    const leads = await this.prisma.lead.findMany({
+      where: { organizationId, deletedAt: null },
+      select: { businessCategory: true, location: true },
+    });
+
+    const categories = Array.from(
+      new Set(leads.map((l) => l.businessCategory).filter((c): c is string => Boolean(c && c.trim())))
+    ).sort();
+
+    const locations = Array.from(
+      new Set(leads.map((l) => l.location).filter((loc): loc is string => Boolean(loc && loc.trim())))
+    ).sort();
+
+    return { categories, locations };
+  }
+
+  async bulkUpdateStatus(dto: { leadIds: string[]; status: LeadStatus }, orgId?: string) {
+    const organizationId = await this.getOrCreateDefaultOrgId(orgId);
+    const { leadIds, status } = dto;
+
+    if (!leadIds || leadIds.length === 0) {
+      return { updatedCount: 0 };
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const res = await tx.lead.updateMany({
+        where: {
+          id: { in: leadIds },
+          organizationId,
+          deletedAt: null,
+        },
+        data: { status },
+      });
+
+      // Log bulk stage change activities
+      for (const id of leadIds) {
+        await tx.leadActivity.create({
+          data: {
+            leadId: id,
+            type: 'STAGE_CHANGE',
+            title: `Bulk updated to ${status}`,
+            content: `Stage updated to ${status} via bulk action bar.`,
+            metadata: { newStatus: status, bulk: true },
+          },
+        });
+      }
+
+      return res;
+    });
+
+    return { updatedCount: updated.count };
+  }
+
+  async bulkRemove(dto: { leadIds: string[] }, orgId?: string) {
+    const organizationId = await this.getOrCreateDefaultOrgId(orgId);
+    const { leadIds } = dto;
+
+    if (!leadIds || leadIds.length === 0) {
+      return { deletedCount: 0 };
+    }
+
+    const res = await this.prisma.lead.updateMany({
+      where: {
+        id: { in: leadIds },
+        organizationId,
+        deletedAt: null,
+      },
+      data: {
+        deletedAt: new Date(),
+        isArchived: true,
+      },
+    });
+
+    return { deletedCount: res.count };
+  }
+
+  async exportCsv(query: QueryLeadsDto, leadIds?: string[], orgId?: string): Promise<string> {
+    const organizationId = await this.getOrCreateDefaultOrgId(orgId);
+
+    const where: Prisma.LeadWhereInput = {
+      organizationId,
+      deletedAt: null,
+    };
+
+    if (leadIds && leadIds.length > 0) {
+      where.id = { in: leadIds };
+    } else {
+      if (query.status) where.status = query.status;
+      if (query.category && query.category !== 'ALL') where.businessCategory = query.category;
+      if (query.location && query.location !== 'ALL') where.location = query.location;
+      if (query.hasEmail === 'true') where.businessEmail = { not: null };
+      else if (query.hasEmail === 'false') where.businessEmail = null;
+      if (query.hasWebsite === 'true') where.website = { not: null };
+      else if (query.hasWebsite === 'false') where.website = null;
+      if (query.search && query.search.trim()) {
+        const s = query.search.trim();
+        where.OR = [
+          { businessName: { contains: s, mode: 'insensitive' } },
+          { businessEmail: { contains: s, mode: 'insensitive' } },
+          { location: { contains: s, mode: 'insensitive' } },
+          { businessCategory: { contains: s, mode: 'insensitive' } },
+        ];
+      }
+    }
+
+    const leads = await this.prisma.lead.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 2000,
+    });
+
+    const headers = [
+      'Organization',
+      'Email',
+      'Website',
+      'Facebook',
+      'Phone',
+      'Category',
+      'Location',
+      'Status',
+      'Problem',
+    ];
+
+    const escapeCsv = (str?: string | null) => {
+      if (!str) return '""';
+      const clean = str.replace(/"/g, '""');
+      return `"${clean}"`;
+    };
+
+    const rows = leads.map((l) => [
+      escapeCsv(l.businessName),
+      escapeCsv(l.businessEmail),
+      escapeCsv(l.website),
+      escapeCsv(l.facebookUrl),
+      escapeCsv(l.businessPhone),
+      escapeCsv(l.businessCategory),
+      escapeCsv(l.location),
+      escapeCsv(l.status),
+      escapeCsv(l.problem),
+    ]);
+
+    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    return `\uFEFF${csvContent}`; // UTF-8 BOM for Excel
   }
 }
