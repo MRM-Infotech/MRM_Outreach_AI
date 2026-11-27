@@ -1,43 +1,29 @@
-﻿import {
+import {
   Injectable,
   NotFoundException,
   ConflictException,
+  BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateLeadDto } from './dto/create-lead.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 import { QueryLeadsDto } from './dto/query-leads.dto';
+import {
+  CommitImportDto,
+  DuplicateStrategy,
+  ImportPreviewRowDto,
+} from './dto/import-lead.dto';
+import {
+  parseAndMapCsv,
+  normalizeEmail,
+  normalizeDomain,
+  normalizeBusinessName,
+} from './utils/csv-parser.util';
 import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class LeadsService {
   constructor(private readonly prisma: PrismaService) {}
-
-  private normalizeEmail(email?: string): string | null {
-    if (!email) return null;
-    return email.trim().toLowerCase();
-  }
-
-  private normalizeDomain(website?: string, email?: string): string | null {
-    let raw = website || '';
-    if (!raw && email && email.includes('@')) {
-      raw = email.split('@')[1];
-    }
-    if (!raw) return null;
-
-    let domain = raw.trim().toLowerCase();
-    domain = domain.replace(/^https?:\/\//i, '');
-    domain = domain.replace(/^www\./i, '');
-    domain = domain.split('/')[0].split('?')[0].split(':')[0];
-    return domain || null;
-  }
-
-  private normalizeBusinessName(name: string): string {
-    return name
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]/g, '');
-  }
 
   private async getOrCreateDefaultOrgId(orgId?: string): Promise<string> {
     if (orgId) return orgId;
@@ -129,15 +115,15 @@ export class LeadsService {
 
   async create(dto: CreateLeadDto, orgId?: string) {
     const organizationId = await this.getOrCreateDefaultOrgId(orgId);
-    const normalizedEmail = this.normalizeEmail(dto.businessEmail);
-    const normalizedDomain = this.normalizeDomain(dto.website, dto.businessEmail);
-    const normalizedBusinessName = this.normalizeBusinessName(dto.businessName);
+    const normalizedEmailVal = normalizeEmail(dto.businessEmail);
+    const normalizedDomainVal = normalizeDomain(dto.website, dto.businessEmail);
+    const normalizedBusinessNameVal = normalizeBusinessName(dto.businessName);
 
-    if (normalizedEmail) {
+    if (normalizedEmailVal) {
       const existing = await this.prisma.lead.findFirst({
         where: {
           organizationId,
-          normalizedEmail,
+          normalizedEmail: normalizedEmailVal,
           deletedAt: null,
         },
       });
@@ -153,9 +139,9 @@ export class LeadsService {
       data: {
         ...dto,
         organizationId,
-        normalizedEmail,
-        normalizedDomain,
-        normalizedBusinessName,
+        normalizedEmail: normalizedEmailVal,
+        normalizedDomain: normalizedDomainVal,
+        normalizedBusinessName: normalizedBusinessNameVal,
       },
     });
   }
@@ -167,14 +153,14 @@ export class LeadsService {
     const data: Prisma.LeadUpdateInput = { ...dto };
 
     if (dto.businessEmail !== undefined) {
-      const normalizedEmail = this.normalizeEmail(dto.businessEmail);
-      data.normalizedEmail = normalizedEmail;
+      const normalizedEmailVal = normalizeEmail(dto.businessEmail);
+      data.normalizedEmail = normalizedEmailVal;
 
-      if (normalizedEmail) {
+      if (normalizedEmailVal) {
         const existing = await this.prisma.lead.findFirst({
           where: {
             organizationId,
-            normalizedEmail,
+            normalizedEmail: normalizedEmailVal,
             id: { not: id },
             deletedAt: null,
           },
@@ -188,11 +174,11 @@ export class LeadsService {
     }
 
     if (dto.website !== undefined || dto.businessEmail !== undefined) {
-      data.normalizedDomain = this.normalizeDomain(dto.website, dto.businessEmail);
+      data.normalizedDomain = normalizeDomain(dto.website, dto.businessEmail);
     }
 
     if (dto.businessName !== undefined) {
-      data.normalizedBusinessName = this.normalizeBusinessName(dto.businessName);
+      data.normalizedBusinessName = normalizeBusinessName(dto.businessName);
     }
 
     return this.prisma.lead.update({
@@ -211,5 +197,231 @@ export class LeadsService {
         isArchived: true,
       },
     });
+  }
+
+  // --- CSV Import Engine ---
+
+  async previewCsvImport(fileBuffer: Buffer, orgId?: string) {
+    const organizationId = await this.getOrCreateDefaultOrgId(orgId);
+    const { rows, headers } = parseAndMapCsv(fileBuffer);
+
+    if (rows.length === 0) {
+      throw new BadRequestException('The uploaded CSV file is empty or missing valid headers.');
+    }
+
+    // Retrieve all active leads for this organization to cross-match duplicates in memory
+    const existingLeads = await this.prisma.lead.findMany({
+      where: {
+        organizationId,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        businessName: true,
+        normalizedEmail: true,
+        normalizedDomain: true,
+      },
+    });
+
+    const dbEmailMap = new Map<string, string>();
+    const dbDomainMap = new Map<string, string>();
+
+    for (const lead of existingLeads) {
+      if (lead.normalizedEmail) dbEmailMap.set(lead.normalizedEmail, lead.id);
+      if (lead.normalizedDomain) dbDomainMap.set(lead.normalizedDomain, lead.id);
+    }
+
+    const seenFileEmails = new Set<string>();
+    const seenFileDomains = new Set<string>();
+
+    const previewRows: ImportPreviewRowDto[] = [];
+    let validCount = 0;
+    let duplicateCount = 0;
+    let invalidCount = 0;
+
+    rows.forEach((row, index) => {
+      const rowNumber = index + 2; // header is row 1
+      const businessName = row.businessName?.trim();
+
+      if (!businessName) {
+        invalidCount++;
+        previewRows.push({
+          rowNumber,
+          data: row,
+          status: 'INVALID',
+          reason: 'Missing Business Name (Organization column required)',
+        });
+        return;
+      }
+
+      // Check intra-file duplicate first
+      const fileEmailDup = row.normalizedEmail && seenFileEmails.has(row.normalizedEmail);
+      const fileDomainDup = row.normalizedDomain && seenFileDomains.has(row.normalizedDomain);
+
+      if (fileEmailDup || fileDomainDup) {
+        duplicateCount++;
+        previewRows.push({
+          rowNumber,
+          data: row,
+          status: 'DUPLICATE_FILE',
+          reason: fileEmailDup
+            ? `Duplicate email "${row.businessEmail}" appears multiple times in file`
+            : `Duplicate website/domain "${row.normalizedDomain}" appears multiple times in file`,
+          normalizedEmail: row.normalizedEmail,
+          normalizedDomain: row.normalizedDomain,
+        });
+        return;
+      }
+
+      // Check DB duplicate
+      const existingId =
+        (row.normalizedEmail && dbEmailMap.get(row.normalizedEmail)) ||
+        (row.normalizedDomain && dbDomainMap.get(row.normalizedDomain));
+
+      if (existingId) {
+        duplicateCount++;
+        previewRows.push({
+          rowNumber,
+          data: row,
+          status: 'DUPLICATE_DB',
+          existingLeadId: existingId,
+          reason: row.normalizedEmail && dbEmailMap.has(row.normalizedEmail)
+            ? `Email "${row.businessEmail}" already exists in CRM`
+            : `Website domain "${row.normalizedDomain}" already exists in CRM`,
+          normalizedEmail: row.normalizedEmail,
+          normalizedDomain: row.normalizedDomain,
+        });
+        return;
+      }
+
+      // Register into seen file sets
+      if (row.normalizedEmail) seenFileEmails.add(row.normalizedEmail);
+      if (row.normalizedDomain) seenFileDomains.add(row.normalizedDomain);
+
+      validCount++;
+      previewRows.push({
+        rowNumber,
+        data: row,
+        status: 'NEW',
+        normalizedEmail: row.normalizedEmail,
+        normalizedDomain: row.normalizedDomain,
+      });
+    });
+
+    return {
+      totalRows: rows.length,
+      validCount,
+      duplicateCount,
+      invalidCount,
+      detectedHeaders: headers,
+      rows: previewRows,
+    };
+  }
+
+  async commitCsvImport(dto: CommitImportDto, orgId?: string) {
+    const organizationId = await this.getOrCreateDefaultOrgId(orgId);
+    const { duplicateStrategy, rows } = dto;
+
+    let importedCount = 0;
+    let skippedCount = 0;
+    let updatedCount = 0;
+    const failedRows: { rowNumber: number; reason: string }[] = [];
+
+    const newRowsToInsert: Prisma.LeadCreateManyInput[] = [];
+
+    for (const item of rows) {
+      if (item.status === 'INVALID') {
+        skippedCount++;
+        failedRows.push({ rowNumber: item.rowNumber, reason: item.reason || 'Invalid data' });
+        continue;
+      }
+
+      if (item.status === 'DUPLICATE_FILE') {
+        skippedCount++;
+        continue;
+      }
+
+      if (item.status === 'DUPLICATE_DB') {
+        if (duplicateStrategy === DuplicateStrategy.SKIP) {
+          skippedCount++;
+          continue;
+        }
+
+        if (duplicateStrategy === DuplicateStrategy.UPDATE_EMPTY && item.existingLeadId) {
+          try {
+            const existing = await this.prisma.lead.findUnique({
+              where: { id: item.existingLeadId },
+            });
+            if (existing) {
+              const updates: Prisma.LeadUpdateInput = {};
+              if (!existing.businessPhone && item.data.businessPhone)
+                updates.businessPhone = item.data.businessPhone;
+              if (!existing.website && item.data.website) {
+                updates.website = item.data.website;
+                updates.normalizedDomain = normalizeDomain(item.data.website);
+              }
+              if (!existing.facebookUrl && item.data.facebookUrl)
+                updates.facebookUrl = item.data.facebookUrl;
+              if (!existing.location && item.data.location)
+                updates.location = item.data.location;
+              if (!existing.businessCategory && item.data.businessCategory)
+                updates.businessCategory = item.data.businessCategory;
+              if (!existing.problem && item.data.problem)
+                updates.problem = item.data.problem;
+
+              if (Object.keys(updates).length > 0) {
+                await this.prisma.lead.update({
+                  where: { id: item.existingLeadId },
+                  data: updates,
+                });
+                updatedCount++;
+              } else {
+                skippedCount++;
+              }
+            }
+          } catch (e: any) {
+            failedRows.push({
+              rowNumber: item.rowNumber,
+              reason: e?.message || 'Update failed',
+            });
+          }
+          continue;
+        }
+      }
+
+      if (item.status === 'NEW') {
+        newRowsToInsert.push({
+          organizationId,
+          businessName: item.data.businessName,
+          businessEmail: item.data.businessEmail || null,
+          website: item.data.website || null,
+          facebookUrl: item.data.facebookUrl || null,
+          businessPhone: item.data.businessPhone || null,
+          businessCategory: item.data.businessCategory || null,
+          location: item.data.location || null,
+          problem: item.data.problem || null,
+          normalizedEmail: item.normalizedEmail || normalizeEmail(item.data.businessEmail),
+          normalizedDomain: item.normalizedDomain || normalizeDomain(item.data.website, item.data.businessEmail),
+          normalizedBusinessName: normalizeBusinessName(item.data.businessName),
+          status: 'NEW',
+          sourceName: 'CSV Import',
+        });
+      }
+    }
+
+    if (newRowsToInsert.length > 0) {
+      const batchResult = await this.prisma.lead.createMany({
+        data: newRowsToInsert,
+        skipDuplicates: true,
+      });
+      importedCount = batchResult.count;
+    }
+
+    return {
+      importedCount,
+      skippedCount,
+      updatedCount,
+      failedRows,
+    };
   }
 }

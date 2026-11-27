@@ -48,6 +48,41 @@ export interface LeadFormData {
   status?: Lead['status'];
 }
 
+export interface ImportPreviewRow {
+  rowNumber: number;
+  data: {
+    businessName: string;
+    businessEmail?: string;
+    website?: string;
+    facebookUrl?: string;
+    businessPhone?: string;
+    businessCategory?: string;
+    location?: string;
+    problem?: string;
+  };
+  status: 'NEW' | 'DUPLICATE_DB' | 'DUPLICATE_FILE' | 'INVALID';
+  reason?: string;
+  existingLeadId?: string;
+  normalizedEmail?: string | null;
+  normalizedDomain?: string | null;
+}
+
+export interface CsvPreviewResponse {
+  totalRows: number;
+  validCount: number;
+  duplicateCount: number;
+  invalidCount: number;
+  detectedHeaders: string[];
+  rows: ImportPreviewRow[];
+}
+
+export interface CommitImportResponse {
+  importedCount: number;
+  skippedCount: number;
+  updatedCount: number;
+  failedRows: { rowNumber: number; reason: string }[];
+}
+
 export async function getLeads(params?: {
   search?: string;
   status?: string;
@@ -75,5 +110,25 @@ export async function updateLead(id: string, data: Partial<LeadFormData>): Promi
 
 export async function deleteLead(id: string): Promise<Lead> {
   const response = await apiClient.delete<Lead>(`/leads/${id}`);
+  return response.data;
+}
+
+export async function previewCsvImport(file: File): Promise<CsvPreviewResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const response = await apiClient.post<CsvPreviewResponse>('/leads/import/preview', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+  return response.data;
+}
+
+export async function commitCsvImport(payload: {
+  duplicateStrategy: 'SKIP' | 'UPDATE_EMPTY';
+  rows: ImportPreviewRow[];
+}): Promise<CommitImportResponse> {
+  const response = await apiClient.post<CommitImportResponse>('/leads/import/commit', payload);
   return response.data;
 }

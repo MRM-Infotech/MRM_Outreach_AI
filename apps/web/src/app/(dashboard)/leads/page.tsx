@@ -13,6 +13,7 @@ import {
   Facebook,
   Loader2,
   Filter,
+  UploadCloud,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import {
@@ -23,6 +24,7 @@ import {
   Lead,
   LeadFormData,
 } from "@/lib/leads-api";
+import { ImportCsvDialog } from "@/components/leads/import-csv-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -70,6 +72,7 @@ export default function LeadsPage() {
 
   // Modal State
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const [editingLead, setEditingLead] = useState<Lead | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -216,9 +219,18 @@ export default function LeadsPage() {
           </p>
         </div>
 
-        <Button onClick={handleOpenCreate} className="gap-2">
-          <Plus className="h-4 w-4" /> Add Lead
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => setIsImportOpen(true)}
+            className="gap-2"
+          >
+            <UploadCloud className="h-4 w-4" /> Import CSV
+          </Button>
+          <Button onClick={handleOpenCreate} className="gap-2">
+            <Plus className="h-4 w-4" /> Add Lead
+          </Button>
+        </div>
       </div>
 
       {/* Toolbar / Filters */}
@@ -553,6 +565,12 @@ export default function LeadsPage() {
           </DialogFooter>
         </form>
       </Dialog>
+      {/* Import CSV Dialog */}
+      <ImportCsvDialog
+        open={isImportOpen}
+        onOpenChange={setIsImportOpen}
+        onSuccess={fetchLeads}
+      />
     </div>
   );
 }

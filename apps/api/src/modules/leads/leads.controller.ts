@@ -1,4 +1,4 @@
-﻿import {
+import {
   Controller,
   Get,
   Post,
@@ -8,11 +8,16 @@
   Delete,
   Query,
   Headers,
+  UseInterceptors,
+  UploadedFile,
+  BadRequestException,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { LeadsService } from './leads.service';
 import { CreateLeadDto } from './dto/create-lead.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 import { QueryLeadsDto } from './dto/query-leads.dto';
+import { CommitImportDto } from './dto/import-lead.dto';
 
 @Controller('leads')
 export class LeadsController {
@@ -57,5 +62,37 @@ export class LeadsController {
     @Headers('x-organization-id') orgId?: string,
   ) {
     return this.leadsService.remove(id, orgId);
+  }
+
+  // --- CSV Import Endpoints ---
+
+  @Post('import/preview')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+      fileFilter: (req, file, cb) => {
+        if (!file.originalname.match(/\.(csv)$/i)) {
+          return cb(new BadRequestException('Only .csv files are supported'), false);
+        }
+        cb(null, true);
+      },
+    }),
+  )
+  previewCsvImport(
+    @UploadedFile() file: { buffer: Buffer; originalname: string },
+    @Headers('x-organization-id') orgId?: string,
+  ) {
+    if (!file || !file.buffer) {
+      throw new BadRequestException('Please upload a valid CSV file');
+    }
+    return this.leadsService.previewCsvImport(file.buffer, orgId);
+  }
+
+  @Post('import/commit')
+  commitCsvImport(
+    @Body() dto: CommitImportDto,
+    @Headers('x-organization-id') orgId?: string,
+  ) {
+    return this.leadsService.commitCsvImport(dto, orgId);
   }
 }
