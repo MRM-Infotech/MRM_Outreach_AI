@@ -1,0 +1,18 @@
+model ServiceOffering {
+  id               String   @id @default(uuid())
+  organizationId   String
+  name             String
+  slug             String
+  description      String
+  targetIndustries Json?
+  keywords         Json?
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, slug])
+  @@index([organizationId])
+  @@map("service_offerings")
+}

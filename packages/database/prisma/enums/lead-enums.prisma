@@ -1,0 +1,32 @@
+enum LeadStatus {
+  NEW
+  READY
+  ANALYZED
+  QUALIFIED
+  CONTACTED
+  REPLIED
+  CONVERTED
+  NOT_INTERESTED
+  INVALID
+}
+
+enum LeadSourceType {
+  CSV_IMPORT
+  EXCEL_IMPORT
+  MANUAL
+  API_IMPORT
+}
+
+enum ContactType {
+  BUSINESS
+  GENERAL
+  SALES
+  OTHER
+}
+
+enum VerificationStatus {
+  UNKNOWN
+  VALID
+  INVALID
+  RISKY
+}

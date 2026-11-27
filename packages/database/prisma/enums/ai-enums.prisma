@@ -1,0 +1,21 @@
+enum AnalysisStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  SKIPPED
+}
+
+enum OpportunityPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum DraftStatus {
+  GENERATING
+  DRAFT
+  APPROVED
+  REJECTED
+  SENT
+}

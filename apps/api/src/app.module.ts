@@ -1,22 +1,61 @@
 import { Module } from '@nestjs/common';
-import { createObserveModule } from '@nestjs/observe';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
+import { ConfigModule } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
+import { PrismaModule } from './database/prisma/prisma.module';
 
-export const { ObserveModule, ObserveInstrument } = createObserveModule();
+// Integrations
+import { GeminiProvider } from './integrations/ai/gemini.provider';
+import { SesProvider } from './integrations/email/ses.provider';
+
+// Modules
+import { AuthModule } from './modules/auth/auth.module';
+import { OrganizationsModule } from './modules/organizations/organizations.module';
+import { UsersModule } from './modules/users/users.module';
+import { LeadsModule } from './modules/leads/leads.module';
+import { ImportsModule } from './modules/imports/imports.module';
+import { ContactsModule } from './modules/contacts/contacts.module';
+import { WebsiteAuditModule } from './modules/website-audit/website-audit.module';
+import { AiAnalysisModule } from './modules/ai-analysis/ai-analysis.module';
+import { ServiceOfferingsModule } from './modules/service-offerings/service-offerings.module';
+import { EmailTemplatesModule } from './modules/email-templates/email-templates.module';
+import { EmailDraftsModule } from './modules/email-drafts/email-drafts.module';
+import { CampaignsModule } from './modules/campaigns/campaigns.module';
+import { CampaignRecipientsModule } from './modules/campaign-recipients/campaign-recipients.module';
+import { SendingAccountsModule } from './modules/sending-accounts/sending-accounts.module';
+import { EmailDeliveryModule } from './modules/email-delivery/email-delivery.module';
+import { EmailEventsModule } from './modules/email-events/email-events.module';
+import { SuppressionsModule } from './modules/suppressions/suppressions.module';
+import { AutomationModule } from './modules/automation/automation.module';
+import { UsageModule } from './modules/usage/usage.module';
+import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
 
 @Module({
   imports: [
-    // Distributed tracing, auto-correlated logs, request/job metrics, error
-    // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com,
-    // then run `npx @nestjs/observe link` to write your key pair into .env.
-    ObserveModule.forRoot({
-      appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
-      appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
-      serviceId: 'api',
-    }),
+    ConfigModule.forRoot({ isGlobal: true }),
+    ScheduleModule.forRoot(),
+    PrismaModule,
+    AuthModule,
+    OrganizationsModule,
+    UsersModule,
+    LeadsModule,
+    ImportsModule,
+    ContactsModule,
+    WebsiteAuditModule,
+    AiAnalysisModule,
+    ServiceOfferingsModule,
+    EmailTemplatesModule,
+    EmailDraftsModule,
+    CampaignsModule,
+    CampaignRecipientsModule,
+    SendingAccountsModule,
+    EmailDeliveryModule,
+    EmailEventsModule,
+    SuppressionsModule,
+    AutomationModule,
+    UsageModule,
+    AuditLogsModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
+  providers: [GeminiProvider, SesProvider],
+  exports: [GeminiProvider, SesProvider],
 })
 export class AppModule {}

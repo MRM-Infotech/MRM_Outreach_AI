@@ -1,0 +1,32 @@
+model CampaignRecipient {
+  id              String          @id @default(uuid())
+  organizationId  String
+  campaignId      String
+  leadId          String
+  contactId       String?
+  emailDraftId    String?
+  email           String
+  normalizedEmail String
+  status          RecipientStatus @default(PENDING)
+  scheduledAt     DateTime?
+  sentAt          DateTime?
+  repliedAt       DateTime?
+  lastError       String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  campaign     Campaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  lead         Lead           @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  contact      LeadContact?   @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  emailDraft   EmailDraft?    @relation(fields: [emailDraftId], references: [id], onDelete: SetNull)
+  emailMessages EmailMessage[]
+
+  @@unique([campaignId, normalizedEmail])
+  @@index([organizationId])
+  @@index([campaignId])
+  @@index([leadId])
+  @@index([organizationId, status])
+  @@index([organizationId, normalizedEmail])
+  @@map("campaign_recipients")
+}

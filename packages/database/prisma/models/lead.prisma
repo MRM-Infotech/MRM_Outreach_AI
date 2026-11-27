@@ -1,0 +1,45 @@
+model Lead {
+  id                     String             @id @default(uuid())
+  organizationId         String
+  businessName           String
+  normalizedBusinessName String
+  website                String?
+  normalizedDomain       String?
+  businessCategory       String?
+  description            String?
+  country                String?
+  state                  String?
+  city                   String?
+  postalCode             String?
+  businessPhone          String?
+  businessEmail          String?
+  rating                 Decimal?           @db.Decimal(3, 2)
+  sourceName             String?
+  sourceUrl              String?
+  sourceReference        String?
+  status                 LeadStatus         @default(NEW)
+  verificationStatus     VerificationStatus @default(UNKNOWN)
+  isArchived             Boolean            @default(false)
+  customData             Json?
+  lastAnalyzedAt         DateTime?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  contacts           LeadContact[]
+  sources            LeadSource[]
+  notes              LeadNote[]
+  tags               LeadTagAssignment[]
+  websiteAudits      WebsiteAudit[]
+  aiAnalyses         AiAnalysis[]
+  emailDrafts        EmailDraft[]
+  campaignRecipients CampaignRecipient[]
+
+  @@index([organizationId])
+  @@index([organizationId, normalizedDomain])
+  @@index([organizationId, normalizedBusinessName])
+  @@index([organizationId, status])
+  @@index([organizationId, verificationStatus])
+  @@index([createdAt])
+  @@map("leads")
+}

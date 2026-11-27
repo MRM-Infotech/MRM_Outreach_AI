@@ -1,112 +1,77 @@
-// ──────────────── Lead ────────────────
+// Re-export all Prisma client types for database parity
+export * from "@prisma/client";
 
-export type LeadStatus =
-  | "new"
-  | "contacted"
-  | "replied"
-  | "qualified"
-  | "unsubscribed"
-  | "bounced";
+// ──────────────── Import & Normalization Types ────────────────
 
-export interface Lead {
-  id: string;
+export interface ImportLeadRecord {
   businessName: string;
   contactName?: string;
-  email: string;
-  phone?: string;
-  website?: string;
-  address?: string;
-  industry?: string;
-  source: string; // e.g. "google_maps", "csv_import", "manual"
-  status: LeadStatus;
-  notes?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-// ──────────────── Campaign ────────────────
-
-export type CampaignStatus = "draft" | "active" | "paused" | "completed";
-
-export interface Campaign {
-  id: string;
-  name: string;
-  subject: string;
-  body: string;
-  status: CampaignStatus;
-  scheduledAt?: string;
-  sentCount: number;
-  openCount: number;
-  replyCount: number;
-  bounceCount: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-// ──────────────── Email Template ────────────────
-
-export interface EmailTemplate {
-  id: string;
-  name: string;
-  subject: string;
-  body: string;
-  variables: string[]; // e.g. ["{{businessName}}", "{{contactName}}"]
-  createdAt: string;
-  updatedAt: string;
-}
-
-// ──────────────── DTOs ────────────────
-
-export interface CreateLeadDto {
-  businessName: string;
-  contactName?: string;
-  email: string;
-  phone?: string;
-  website?: string;
-  address?: string;
-  industry?: string;
-  source: string;
-  notes?: string;
-}
-
-export interface ScrapeRequest {
-  query: string;       // e.g. "restaurants in New York"
-  location?: string;
-  maxResults?: number;
-}
-
-export interface ScrapeResult {
-  businessName: string;
   email?: string;
   phone?: string;
   website?: string;
+  category?: string;
   address?: string;
-  rating?: number;
+  city?: string;
+  state?: string;
+  country?: string;
+  notes?: string;
+  customData?: Record<string, any>;
 }
 
-export interface AiWriteRequest {
-  lead: Pick<Lead, "businessName" | "contactName" | "industry" | "website">;
+export interface NormalizedLead {
+  businessName: string;
+  normalizedBusinessName: string;
+  website?: string;
+  normalizedDomain?: string;
+  businessEmail?: string;
+  normalizedEmail?: string;
+  businessPhone?: string;
+  sourceReference?: string;
+}
+
+// ──────────────── Duplicate Detection Result ────────────────
+
+export type DuplicateMatchReason =
+  | "NORMALIZED_DOMAIN"
+  | "EXACT_EMAIL"
+  | "SOURCE_REFERENCE"
+  | "NORMALIZED_BUSINESS_NAME";
+
+export interface DuplicateCheckResult {
+  isDuplicate: boolean;
+  matchReason?: DuplicateMatchReason;
+  existingLeadId?: string;
+}
+
+// ──────────────── AI Provider Contracts ────────────────
+
+export interface LeadAnalysisRequest {
+  leadId: string;
+  organizationId: string;
+  forceReanalyze?: boolean;
+}
+
+export interface GenerateDraftRequest {
+  leadId: string;
+  organizationId: string;
   templateId?: string;
-  tone?: "professional" | "casual" | "friendly";
+  contactId?: string;
 }
 
-export interface AiWriteResult {
-  subject: string;
-  body: string;
+// ──────────────── Suppression & Email Delivery ────────────────
+
+export interface SuppressionCheckResult {
+  isSuppressed: boolean;
+  reason?: string;
+  suppressedAt?: Date;
 }
 
-// ──────────────── Constants ────────────────
+// ──────────────── API Pagination & Response ────────────────
 
-export const API_ROUTES = {
-  LEADS: "/api/leads",
-  CAMPAIGNS: "/api/campaigns",
-  TEMPLATES: "/api/templates",
-  SCRAPER: "/api/scraper",
-  AI_WRITER: "/api/ai-writer",
-  AUTH: "/api/auth",
-} as const;
-
-export const PAGINATION_DEFAULT = {
-  PAGE: 1,
-  LIMIT: 25,
-} as const;
+export interface PaginatedResult<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}

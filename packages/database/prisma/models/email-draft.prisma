@@ -1,0 +1,31 @@
+model EmailDraft {
+  id                 String      @id @default(uuid())
+  organizationId     String
+  leadId             String
+  contactId          String?
+  aiAnalysisId       String?
+  templateId         String?
+  subject            String
+  body               String
+  status             DraftStatus @default(DRAFT)
+  generationProvider String?
+  generationModel    String?
+  approvedById       String?
+  approvedAt         DateTime?
+  rejectedReason     String?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  lead               Lead                @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  contact            LeadContact?        @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  aiAnalysis         AiAnalysis?         @relation(fields: [aiAnalysisId], references: [id], onDelete: SetNull)
+  template           EmailTemplate?      @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  approvedBy         User?               @relation("DraftApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  campaignRecipients CampaignRecipient[]
+
+  @@index([organizationId])
+  @@index([leadId])
+  @@index([organizationId, status])
+  @@map("email_drafts")
+}

@@ -1,0 +1,17 @@
+model LeadSource {
+  id            String         @id @default(uuid())
+  leadId        String
+  sourceType    LeadSourceType @default(CSV_IMPORT)
+  provider      String?
+  sourceUrl     String?
+  importBatchId String?
+  rawData       Json?
+  collectedAt   DateTime?
+  createdAt     DateTime       @default(now())
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@index([importBatchId])
+  @@map("lead_sources")
+}

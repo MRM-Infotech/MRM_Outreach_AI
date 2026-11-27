@@ -1,0 +1,18 @@
+model EmailTemplate {
+  id              String   @id @default(uuid())
+  organizationId  String
+  name            String
+  description     String?
+  subjectTemplate String
+  bodyTemplate    String
+  tone            String?  @default("professional")
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  drafts       EmailDraft[]
+
+  @@index([organizationId])
+  @@map("email_templates")
+}

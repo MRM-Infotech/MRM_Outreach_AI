@@ -1,0 +1,29 @@
+model LeadTag {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  color          String?
+  createdAt      DateTime @default(now())
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  assignments  LeadTagAssignment[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("lead_tags")
+}
+
+model LeadTagAssignment {
+  id        String   @id @default(uuid())
+  leadId    String
+  tagId     String
+  createdAt DateTime @default(now())
+
+  lead Lead    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  tag  LeadTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([leadId, tagId])
+  @@index([leadId])
+  @@index([tagId])
+  @@map("lead_tag_assignments")
+}
