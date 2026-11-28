@@ -1,4 +1,4 @@
-﻿import { Controller, Get, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Req, UseGuards } from '@nestjs/common';
 import { UsageService, AnalyticsResponse } from './usage.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 

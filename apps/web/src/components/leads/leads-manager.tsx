@@ -21,6 +21,9 @@ import {
   X,
   Filter,
   Sparkles,
+  Bookmark,
+  Columns,
+  Check,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -35,6 +38,12 @@ import {
   Lead,
   LeadFormData,
 } from '@/lib/leads-api';
+import {
+  getSavedViews,
+  createSavedView,
+  deleteSavedView,
+  SavedView,
+} from '@/lib/saved-views-api';
 import { ImportCsvDialog } from '@/components/leads/import-csv-dialog';
 import { LeadDetailSheet } from '@/components/leads/lead-detail-sheet';
 import { Button } from '@/components/ui/button';
@@ -84,6 +93,26 @@ export function LeadsManager() {
   const [hasEmailFilter, setHasEmailFilter] = useState<'ALL' | 'true' | 'false'>('ALL');
   const [hasWebsiteFilter, setHasWebsiteFilter] = useState<'ALL' | 'true' | 'false'>('ALL');
 
+  // Saved Views State
+  const [savedViews, setSavedViews] = useState<SavedView[]>([]);
+  const [activeViewId, setActiveViewId] = useState<string | null>(null);
+  const [isSaveViewOpen, setIsSaveViewOpen] = useState(false);
+  const [newViewName, setNewViewName] = useState('');
+
+  // Column Visibility Customization
+  const [visibleCols, setVisibleCols] = useState<{
+    contacts: boolean;
+    onlinePresence: boolean;
+    categoryLocation: boolean;
+    stage: boolean;
+  }>({
+    contacts: true,
+    onlinePresence: true,
+    categoryLocation: true,
+    stage: true,
+  });
+  const [showColPicker, setShowColPicker] = useState(false);
+
   // Filter Options from Server
   const [filterOptions, setFilterOptions] = useState<{ categories: string[]; locations: string[] }>({
     categories: [],
@@ -124,6 +153,15 @@ export function LeadsManager() {
     }
   };
 
+  const fetchSavedViews = async () => {
+    try {
+      const views = await getSavedViews('LEAD');
+      setSavedViews(views);
+    } catch {
+      // Non-critical
+    }
+  };
+
   const fetchLeads = async () => {
     setIsLoading(true);
     try {
@@ -149,6 +187,7 @@ export function LeadsManager() {
 
   useEffect(() => {
     fetchFilterOptions();
+    fetchSavedViews();
   }, []);
 
   useEffect(() => {
@@ -167,6 +206,80 @@ export function LeadsManager() {
     hasEmailFilter,
     hasWebsiteFilter,
   ]);
+
+  // Apply Saved View
+  const handleApplyView = (view: SavedView | null) => {
+    if (!view) {
+      setActiveViewId(null);
+      resetFilters();
+      return;
+    }
+
+    setActiveViewId(view.id);
+    const f = view.filters || {};
+    setSearch(f.search || '');
+    setStatusFilter(f.status || '');
+    setCategoryFilter(f.category || 'ALL');
+    setLocationFilter(f.location || 'ALL');
+    setHasEmailFilter(f.hasEmail || 'ALL');
+    setHasWebsiteFilter(f.hasWebsite || 'ALL');
+    setPage(1);
+
+    if (view.visibleColumns && Array.isArray(view.visibleColumns)) {
+      setVisibleCols({
+        contacts: view.visibleColumns.includes('contacts'),
+        onlinePresence: view.visibleColumns.includes('onlinePresence'),
+        categoryLocation: view.visibleColumns.includes('categoryLocation'),
+        stage: view.visibleColumns.includes('stage'),
+      });
+    }
+  };
+
+  const handleSaveCurrentView = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newViewName.trim()) return;
+
+    try {
+      const activeColumns = Object.keys(visibleCols).filter(
+        (k) => visibleCols[k as keyof typeof visibleCols]
+      );
+      const view = await createSavedView({
+        name: newViewName.trim(),
+        entityType: 'LEAD',
+        filters: {
+          search,
+          status: statusFilter,
+          category: categoryFilter,
+          location: locationFilter,
+          hasEmail: hasEmailFilter,
+          hasWebsite: hasWebsiteFilter,
+        },
+        visibleColumns: activeColumns,
+      });
+
+      toast.success(`Saved view "${view.name}" created!`);
+      setSavedViews((prev) => [view, ...prev]);
+      setActiveViewId(view.id);
+      setIsSaveViewOpen(false);
+      setNewViewName('');
+    } catch {
+      toast.error('Failed to save view');
+    }
+  };
+
+  const handleDeleteSavedView = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await deleteSavedView(id);
+      setSavedViews((prev) => prev.filter((v) => v.id !== id));
+      if (activeViewId === id) {
+        handleApplyView(null);
+      }
+      toast.success('Saved view removed');
+    } catch {
+      toast.error('Failed to delete saved view');
+    }
+  };
 
   // Bulk Select Toggle
   const handleSelectAll = () => {
@@ -244,6 +357,7 @@ export function LeadsManager() {
     setHasEmailFilter('ALL');
     setHasWebsiteFilter('ALL');
     setPage(1);
+    setActiveViewId(null);
   };
 
   const hasActiveFilters =
@@ -318,7 +432,7 @@ export function LeadsManager() {
   };
 
   return (
-    <div className="space-y-5 pb-20">
+    <div className="space-y-4 pb-20">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
@@ -329,11 +443,66 @@ export function LeadsManager() {
             </Badge>
           </div>
           <p className="text-xs text-neutral-400 mt-1">
-            B2B prospect database with multi-field filtering, decision-maker contacts, and instant CSV export.
+            B2B prospect database with saved views, column customization, and instant CSV export.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
+          {/* Columns Toggle Popover Button */}
+          <div className="relative">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setShowColPicker(!showColPicker)}
+              className="h-8 text-xs border-neutral-800 bg-neutral-900 text-neutral-300 hover:bg-neutral-800"
+            >
+              <Columns className="mr-1.5 h-3.5 w-3.5 text-neutral-400" /> Columns
+            </Button>
+            {showColPicker && (
+              <div className="absolute right-0 top-10 z-30 w-48 rounded-lg border border-border bg-card p-2 shadow-xl space-y-1 text-xs">
+                <div className="px-2 py-1 font-semibold text-[10px] uppercase text-muted-foreground">
+                  Toggle Columns
+                </div>
+                <label className="flex items-center gap-2 px-2 py-1.5 hover:bg-muted rounded cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={visibleCols.contacts}
+                    onChange={(e) => setVisibleCols({ ...visibleCols, contacts: e.target.checked })}
+                    className="rounded border-border text-primary"
+                  />
+                  <span>Contact Info</span>
+                </label>
+                <label className="flex items-center gap-2 px-2 py-1.5 hover:bg-muted rounded cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={visibleCols.onlinePresence}
+                    onChange={(e) => setVisibleCols({ ...visibleCols, onlinePresence: e.target.checked })}
+                    className="rounded border-border text-primary"
+                  />
+                  <span>Online Presence</span>
+                </label>
+                <label className="flex items-center gap-2 px-2 py-1.5 hover:bg-muted rounded cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={visibleCols.categoryLocation}
+                    onChange={(e) => setVisibleCols({ ...visibleCols, categoryLocation: e.target.checked })}
+                    className="rounded border-border text-primary"
+                  />
+                  <span>Category & Location</span>
+                </label>
+                <label className="flex items-center gap-2 px-2 py-1.5 hover:bg-muted rounded cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={visibleCols.stage}
+                    onChange={(e) => setVisibleCols({ ...visibleCols, stage: e.target.checked })}
+                    className="rounded border-border text-primary"
+                  />
+                  <span>Pipeline Stage</span>
+                </label>
+              </div>
+            )}
+          </div>
+
           <Button
             size="sm"
             variant="outline"
@@ -360,6 +529,57 @@ export function LeadsManager() {
             <Plus className="mr-1.5 h-3.5 w-3.5" /> Add Lead
           </Button>
         </div>
+      </div>
+
+      {/* Twenty-style Saved Views Tabs Bar */}
+      <div className="flex items-center justify-between gap-2 border-b border-border/80 pb-2 overflow-x-auto text-xs">
+        <div className="flex items-center gap-1.5 flex-nowrap">
+          <button
+            onClick={() => handleApplyView(null)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+              activeViewId === null
+                ? 'bg-primary/20 text-primary font-semibold border border-primary/30'
+                : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+            }`}
+          >
+            All Leads
+          </button>
+
+          {savedViews.map((v) => {
+            const isActive = activeViewId === v.id;
+            return (
+              <div
+                key={v.id}
+                onClick={() => handleApplyView(v)}
+                className={`group flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                  isActive
+                    ? 'bg-primary/20 text-primary font-semibold border border-primary/30'
+                    : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground border border-transparent'
+                }`}
+              >
+                <span>{v.name}</span>
+                <span
+                  onClick={(e) => handleDeleteSavedView(v.id, e)}
+                  className="opacity-0 group-hover:opacity-100 hover:text-destructive p-0.5 rounded transition-opacity"
+                  title="Delete View"
+                >
+                  <X className="h-3 w-3" />
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        {hasActiveFilters && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setIsSaveViewOpen(true)}
+            className="h-7 text-xs text-primary hover:bg-primary/10 gap-1.5 shrink-0"
+          >
+            <Bookmark className="h-3 w-3" /> Save Current View
+          </Button>
+        )}
       </div>
 
       {/* Advanced Multi-Filter Bar */}
@@ -519,10 +739,10 @@ export function LeadsManager() {
                   </button>
                 </TableHead>
                 <TableHead className="text-neutral-400 text-xs font-semibold">Business Name</TableHead>
-                <TableHead className="text-neutral-400 text-xs font-semibold">Contact Info</TableHead>
-                <TableHead className="text-neutral-400 text-xs font-semibold">Online Presence</TableHead>
-                <TableHead className="text-neutral-400 text-xs font-semibold">Category & Location</TableHead>
-                <TableHead className="text-neutral-400 text-xs font-semibold">Stage</TableHead>
+                {visibleCols.contacts && <TableHead className="text-neutral-400 text-xs font-semibold">Contact Info</TableHead>}
+                {visibleCols.onlinePresence && <TableHead className="text-neutral-400 text-xs font-semibold">Online Presence</TableHead>}
+                {visibleCols.categoryLocation && <TableHead className="text-neutral-400 text-xs font-semibold">Category & Location</TableHead>}
+                {visibleCols.stage && <TableHead className="text-neutral-400 text-xs font-semibold">Stage</TableHead>}
                 <TableHead className="text-neutral-400 text-xs font-semibold text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -576,99 +796,118 @@ export function LeadsManager() {
                       </TableCell>
 
                       {/* Contact Info */}
-                      <TableCell>
-                        <div className="space-y-0.5">
-                          {lead.businessEmail ? (
-                            <a
-                              href={`mailto:${lead.businessEmail}`}
-                              onClick={(e) => e.stopPropagation()}
-                              className="text-blue-400 hover:underline flex items-center gap-1 truncate max-w-[170px]"
-                            >
-                              <Mail className="h-3 w-3 shrink-0" /> {lead.businessEmail}
-                            </a>
-                          ) : (
-                            <span className="text-neutral-600 text-[11px] italic">No email</span>
-                          )}
-                          {lead.businessPhone && (
-                            <div className="text-[11px] text-neutral-400 flex items-center gap-1">
-                              <Phone className="h-3 w-3 shrink-0" /> {lead.businessPhone}
-                            </div>
-                          )}
-                        </div>
-                      </TableCell>
+                      {visibleCols.contacts && (
+                        <TableCell>
+                          <div className="space-y-0.5">
+                            {lead.businessEmail ? (
+                              <a
+                                href={`mailto:${lead.businessEmail}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="text-blue-400 hover:underline flex items-center gap-1 truncate max-w-[170px]"
+                              >
+                                <Mail className="h-3 w-3 shrink-0" /> {lead.businessEmail}
+                              </a>
+                            ) : (
+                              <span className="text-neutral-600 text-[11px] italic">No email</span>
+                            )}
+                            {lead.businessPhone && (
+                              <div className="text-[11px] text-neutral-400 flex items-center gap-1">
+                                <Phone className="h-3 w-3 shrink-0" /> {lead.businessPhone}
+                              </div>
+                            )}
+                          </div>
+                        </TableCell>
+                      )}
 
                       {/* Online Presence */}
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          {lead.website ? (
-                            <a
-                              href={lead.website.startsWith('http') ? lead.website : `https://${lead.website}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              className="text-blue-400 hover:underline flex items-center gap-1"
-                            >
-                              <Globe className="h-3 w-3" /> Web
-                            </a>
-                          ) : (
-                            <Badge variant="outline" className="text-[10px] text-amber-400 border-amber-900/40 bg-amber-950/20 py-0">
-                              No Web
-                            </Badge>
-                          )}
-                          {lead.facebookUrl && (
-                            <a
-                              href={lead.facebookUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              className="text-blue-400 hover:underline flex items-center gap-1"
-                            >
-                              <Facebook className="h-3 w-3" /> FB
-                            </a>
-                          )}
-                        </div>
-                      </TableCell>
+                      {visibleCols.onlinePresence && (
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            {lead.website ? (
+                              <a
+                                href={lead.website.startsWith('http') ? lead.website : `https://${lead.website}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="text-blue-400 hover:underline flex items-center gap-1"
+                              >
+                                <Globe className="h-3 w-3" /> Web
+                              </a>
+                            ) : (
+                              <Badge variant="outline" className="text-[10px] text-amber-400 border-amber-900/40 bg-amber-950/20 py-0">
+                                No Web
+                              </Badge>
+                            )}
+                            {lead.facebookUrl && (
+                              <a
+                                href={lead.facebookUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="text-blue-400 hover:underline flex items-center gap-1"
+                              >
+                                <Facebook className="h-3 w-3" /> FB
+                              </a>
+                            )}
+                          </div>
+                        </TableCell>
+                      )}
 
                       {/* Category & Location */}
-                      <TableCell>
-                        <div className="space-y-0.5">
-                          <div className="text-neutral-300 font-medium truncate max-w-[140px]">
-                            {lead.businessCategory || 'General'}
+                      {visibleCols.categoryLocation && (
+                        <TableCell>
+                          <div className="space-y-0.5">
+                            <div className="text-neutral-300 font-medium truncate max-w-[140px]">
+                              {lead.businessCategory || 'General'}
+                            </div>
+                            <div className="text-[11px] text-neutral-500 truncate max-w-[140px]">
+                              {lead.location || 'Remote'}
+                            </div>
                           </div>
-                          <div className="text-[11px] text-neutral-500 truncate max-w-[140px]">
-                            {lead.location || 'Remote'}
-                          </div>
-                        </div>
-                      </TableCell>
+                        </TableCell>
+                      )}
 
                       {/* Stage */}
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] font-mono border-blue-500/30 text-blue-300 bg-blue-950/40"
-                        >
-                          {lead.status}
-                        </Badge>
-                      </TableCell>
+                      {visibleCols.stage && (
+                        <TableCell>
+                          <Badge
+                            variant="outline"
+                            className={`text-[10px] uppercase font-mono py-0.5 ${
+                              lead.status === 'CONVERTED'
+                                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                                : lead.status === 'QUALIFIED'
+                                ? 'border-blue-500/40 bg-blue-500/10 text-blue-400'
+                                : lead.status === 'CONTACTED'
+                                ? 'border-purple-500/40 bg-purple-500/10 text-purple-400'
+                                : 'border-neutral-800 bg-neutral-900 text-neutral-400'
+                            }`}
+                          >
+                            {lead.status}
+                          </Badge>
+                        </TableCell>
+                      )}
 
                       {/* Actions */}
                       <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1">
                           <Button
                             variant="ghost"
                             size="icon"
-                            onClick={() => openCreateModal(lead)}
                             className="h-7 w-7 text-neutral-400 hover:text-white"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openCreateModal(lead);
+                            }}
                           >
-                            <Edit2 className="h-3 w-3" />
+                            <Edit2 className="h-3.5 w-3.5" />
                           </Button>
                           <Button
                             variant="ghost"
                             size="icon"
-                            onClick={(e) => handleDeleteLead(lead.id, e)}
                             className="h-7 w-7 text-neutral-400 hover:text-rose-400"
+                            onClick={(e) => handleDeleteLead(lead.id, e)}
                           >
-                            <Trash2 className="h-3 w-3" />
+                            <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         </div>
                       </TableCell>
@@ -680,27 +919,30 @@ export function LeadsManager() {
           </Table>
         </div>
 
-        {/* Pagination Bar */}
-        <div className="p-3 border-t border-neutral-800 flex items-center justify-between text-xs text-neutral-400 bg-neutral-950/40">
-          <span>
-            Page {page} of {totalPages || 1}
-          </span>
-          <div className="flex items-center gap-1">
+        {/* Pagination Footer */}
+        <div className="flex items-center justify-between px-4 py-3 border-t border-neutral-800 text-xs text-neutral-400">
+          <div>
+            Showing {(page - 1) * 15 + 1} to {Math.min(page * 15, totalLeads)} of {totalLeads} prospects
+          </div>
+          <div className="flex items-center gap-2">
             <Button
               variant="outline"
               size="sm"
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="h-7 px-2 text-xs border-neutral-800 text-neutral-300"
+              className="h-7 px-2 border-neutral-800 bg-neutral-950 text-neutral-300"
             >
-              <ChevronLeft className="h-3.5 w-3.5" /> Previous
+              <ChevronLeft className="h-3.5 w-3.5" /> Prev
             </Button>
+            <span className="font-mono text-neutral-300">
+              {page} / {totalPages || 1}
+            </span>
             <Button
               variant="outline"
               size="sm"
               disabled={page >= totalPages}
               onClick={() => setPage((p) => p + 1)}
-              className="h-7 px-2 text-xs border-neutral-800 text-neutral-300"
+              className="h-7 px-2 border-neutral-800 bg-neutral-950 text-neutral-300"
             >
               Next <ChevronRight className="h-3.5 w-3.5" />
             </Button>
@@ -710,23 +952,19 @@ export function LeadsManager() {
 
       {/* Floating Bulk Action Bar */}
       {selectedIds.length > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-neutral-900 border border-neutral-700/80 rounded-2xl shadow-2xl px-5 py-3 flex items-center gap-3 backdrop-blur-md animate-in fade-in slide-in-from-bottom-4 duration-200">
-          <Badge className="bg-blue-600 text-white font-medium text-xs px-2.5 py-0.5">
-            {selectedIds.length} Selected
-          </Badge>
-
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 bg-neutral-900 border border-neutral-700/80 rounded-xl px-4 py-2.5 shadow-2xl animate-in slide-in-from-bottom-5">
+          <span className="text-xs font-semibold text-white">
+            {selectedIds.length} lead{selectedIds.length > 1 ? 's' : ''} selected
+          </span>
           <div className="h-4 w-px bg-neutral-700" />
-
-          {/* Bulk Move Stage */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs text-neutral-300">Stage:</span>
+          <div className="flex items-center gap-2">
             <select
               value={bulkStatus}
               onChange={(e) => setBulkStatus(e.target.value as any)}
-              className="h-7 px-2 rounded bg-neutral-950 border border-neutral-800 text-xs text-white"
+              className="h-7 px-2 rounded bg-neutral-950 border border-neutral-700 text-xs text-white"
             >
-              {STATUS_OPTIONS.map((s) => (
-                <option key={s} value={s}>{s}</option>
+              {STATUS_OPTIONS.map((st) => (
+                <option key={st} value={st}>Move to {st}</option>
               ))}
             </select>
             <Button
@@ -735,188 +973,177 @@ export function LeadsManager() {
               disabled={isBulkOperating}
               className="h-7 text-xs bg-blue-600 hover:bg-blue-500 text-white"
             >
-              Apply
+              Apply Stage
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => handleExportCsv(true)}
+              className="h-7 text-xs border-emerald-800 text-emerald-400 bg-emerald-950/40"
+            >
+              Export Selected
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={handleBulkDelete}
+              disabled={isBulkOperating}
+              className="h-7 text-xs text-rose-400 hover:bg-rose-950/40 hover:text-rose-300"
+            >
+              Delete
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setSelectedIds([])}
+              className="h-7 text-xs text-neutral-400 hover:text-white"
+            >
+              Clear
             </Button>
           </div>
-
-          <div className="h-4 w-px bg-neutral-700" />
-
-          {/* Bulk Export */}
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => handleExportCsv(true)}
-            className="h-7 text-xs border-neutral-700 text-neutral-200 hover:text-white"
-          >
-            <Download className="mr-1 h-3 w-3" /> Export Selected
-          </Button>
-
-          {/* Bulk Delete */}
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={handleBulkDelete}
-            disabled={isBulkOperating}
-            className="h-7 text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-950/30"
-          >
-            <Trash2 className="mr-1 h-3 w-3" /> Delete
-          </Button>
-
-          {/* Clear */}
-          <button
-            onClick={() => setSelectedIds([])}
-            className="text-neutral-400 hover:text-white p-1"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
       )}
 
-      {/* Slide-out Lead Details Drawer */}
+      {/* Save View Dialog */}
+      <Dialog open={isSaveViewOpen} onOpenChange={setIsSaveViewOpen}>
+        <DialogHeader>
+          <DialogTitle>Save Current Lead View</DialogTitle>
+          <DialogDescription className="text-xs">
+            Save your active search filters and column configurations as a quick-access tab.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSaveCurrentView} className="space-y-4 text-xs">
+          <div>
+            <Label className="text-xs font-medium">View Name</Label>
+            <Input
+              required
+              placeholder="e.g. Austin Contractors - No Website"
+              value={newViewName}
+              onChange={(e) => setNewViewName(e.target.value)}
+              className="mt-1"
+            />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" size="sm" onClick={() => setIsSaveViewOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm">
+              Save View
+            </Button>
+          </DialogFooter>
+        </form>
+      </Dialog>
+
+      {/* Create / Edit Modal */}
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogHeader>
+          <DialogTitle>{editingLead ? 'Edit Prospect' : 'Add New Prospect'}</DialogTitle>
+          <DialogDescription className="text-xs">
+            Enter business details. AI will automatically normalize email and domain for duplicate detection.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSaveLead} className="space-y-3 text-xs">
+          <div>
+            <Label className="text-xs">Business Name *</Label>
+            <Input
+              required
+              value={formData.businessName}
+              onChange={(e) => setFormData({ ...formData, businessName: e.target.value })}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label className="text-xs">Business Email</Label>
+              <Input
+                type="email"
+                value={formData.businessEmail}
+                onChange={(e) => setFormData({ ...formData, businessEmail: e.target.value })}
+              />
+            </div>
+            <div>
+              <Label className="text-xs">Business Phone</Label>
+              <Input
+                value={formData.businessPhone}
+                onChange={(e) => setFormData({ ...formData, businessPhone: e.target.value })}
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label className="text-xs">Website URL</Label>
+              <Input
+                value={formData.website}
+                onChange={(e) => setFormData({ ...formData, website: e.target.value })}
+              />
+            </div>
+            <div>
+              <Label className="text-xs">Facebook URL</Label>
+              <Input
+                value={formData.facebookUrl}
+                onChange={(e) => setFormData({ ...formData, facebookUrl: e.target.value })}
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label className="text-xs">Category / Niche</Label>
+              <Input
+                value={formData.businessCategory}
+                onChange={(e) => setFormData({ ...formData, businessCategory: e.target.value })}
+              />
+            </div>
+            <div>
+              <Label className="text-xs">Location</Label>
+              <Input
+                value={formData.location}
+                onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+              />
+            </div>
+          </div>
+          <div>
+            <Label className="text-xs">Identified Problem / Gap</Label>
+            <Textarea
+              rows={2}
+              value={formData.problem}
+              onChange={(e) => setFormData({ ...formData, problem: e.target.value })}
+            />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" size="sm" onClick={() => setIsCreateOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm">
+              Save Lead
+            </Button>
+          </DialogFooter>
+        </form>
+      </Dialog>
+
+      {/* CSV Import Dialog */}
+      <ImportCsvDialog
+        open={isImportOpen}
+        onOpenChange={setIsImportOpen}
+        onSuccess={() => {
+          fetchLeads();
+          fetchFilterOptions();
+        }}
+      />
+
+      {/* Lead Detail Sheet */}
       {selectedLeadForSheet && (
         <LeadDetailSheet
           lead={selectedLeadForSheet}
           open={isSheetOpen}
           onOpenChange={(open) => {
             setIsSheetOpen(open);
-            if (!open) fetchLeads();
+            if (!open) setSelectedLeadForSheet(null);
           }}
-          onLeadUpdated={fetchLeads}
+          onLeadUpdated={() => {
+            fetchLeads();
+            fetchFilterOptions();
+          }}
         />
       )}
-
-      {/* CSV Import Modal */}
-      <ImportCsvDialog
-        open={isImportOpen}
-        onOpenChange={setIsImportOpen}
-        onImportSuccess={() => {
-          fetchLeads();
-          fetchFilterOptions();
-        }}
-      />
-
-      {/* Create / Edit Lead Modal */}
-      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
-          <div className="w-full max-w-lg bg-neutral-900 border border-neutral-800 rounded-xl shadow-2xl p-6 space-y-4">
-            <DialogHeader>
-              <DialogTitle className="text-white text-base">
-                {editingLead ? 'Edit Lead' : 'Add New Prospect'}
-              </DialogTitle>
-              <DialogDescription className="text-xs text-neutral-400">
-                Enter business details, contact information, and observed pain points.
-              </DialogDescription>
-            </DialogHeader>
-
-            <form onSubmit={handleSaveLead} className="space-y-3.5">
-              <div className="space-y-1">
-                <Label className="text-xs text-neutral-300">Business Name *</Label>
-                <Input
-                  required
-                  placeholder="Apex Dental Clinic"
-                  value={formData.businessName}
-                  onChange={(e) => setFormData({ ...formData, businessName: e.target.value })}
-                  className="h-8 text-xs bg-neutral-950 border-neutral-800 text-white"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="space-y-1">
-                  <Label className="text-xs text-neutral-300">Business Email</Label>
-                  <Input
-                    type="email"
-                    placeholder="contact@apexdental.com"
-                    value={formData.businessEmail}
-                    onChange={(e) => setFormData({ ...formData, businessEmail: e.target.value })}
-                    className="h-8 text-xs bg-neutral-950 border-neutral-800 text-white"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs text-neutral-300">Business Phone</Label>
-                  <Input
-                    placeholder="+1 555-0199"
-                    value={formData.businessPhone}
-                    onChange={(e) => setFormData({ ...formData, businessPhone: e.target.value })}
-                    className="h-8 text-xs bg-neutral-950 border-neutral-800 text-white"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="space-y-1">
-                  <Label className="text-xs text-neutral-300">Website</Label>
-                  <Input
-                    placeholder="https://apexdental.com"
-                    value={formData.website}
-                    onChange={(e) => setFormData({ ...formData, website: e.target.value })}
-                    className="h-8 text-xs bg-neutral-950 border-neutral-800 text-white"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs text-neutral-300">Facebook URL</Label>
-                  <Input
-                    placeholder="https://facebook.com/apexdental"
-                    value={formData.facebookUrl}
-                    onChange={(e) => setFormData({ ...formData, facebookUrl: e.target.value })}
-                    className="h-8 text-xs bg-neutral-950 border-neutral-800 text-white"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="space-y-1">
-                  <Label className="text-xs text-neutral-300">Category / Niche</Label>
-                  <Input
-                    placeholder="Dental Care"
-                    value={formData.businessCategory}
-                    onChange={(e) => setFormData({ ...formData, businessCategory: e.target.value })}
-                    className="h-8 text-xs bg-neutral-950 border-neutral-800 text-white"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs text-neutral-300">Location</Label>
-                  <Input
-                    placeholder="Austin, TX"
-                    value={formData.location}
-                    onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                    className="h-8 text-xs bg-neutral-950 border-neutral-800 text-white"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <Label className="text-xs text-neutral-300">Observed Bottleneck / Pain Point</Label>
-                <Textarea
-                  placeholder="e.g. Website takes 4.5s to load, no automated appointment booking system..."
-                  value={formData.problem}
-                  onChange={(e) => setFormData({ ...formData, problem: e.target.value })}
-                  rows={3}
-                  className="text-xs bg-neutral-950 border-neutral-800 text-white"
-                />
-              </div>
-
-              <DialogFooter className="pt-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setIsCreateOpen(false)}
-                  className="text-xs text-neutral-400"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium"
-                >
-                  {editingLead ? 'Update Lead' : 'Create Lead'}
-                </Button>
-              </DialogFooter>
-            </form>
-          </div>
-        </div>
-      </Dialog>
     </div>
   );
 }

@@ -30,6 +30,7 @@ import { AutomationModule } from './modules/automation/automation.module';
 import { UsageModule } from './modules/usage/usage.module';
 import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { SavedViewsModule } from './modules/saved-views/saved-views.module';
 
 @Module({
   imports: [
@@ -58,6 +59,7 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
     UsageModule,
     AuditLogsModule,
     DashboardModule,
+    SavedViewsModule,
   ],
   providers: [GeminiProvider, SesProvider],
   exports: [GeminiProvider, SesProvider],

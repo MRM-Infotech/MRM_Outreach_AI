@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { AnalyticsDashboard } from '@/components/analytics/analytics-dashboard';
 

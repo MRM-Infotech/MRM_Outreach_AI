@@ -88,4 +88,52 @@ export class DashboardService {
       recentActivities,
     };
   }
+
+  async quickSearch(query: string, orgId?: string) {
+    if (!query || query.trim().length === 0) {
+      return { leads: [], campaigns: [] };
+    }
+
+    const organizationId = await this.resolveOrgId(orgId);
+    const q = query.trim();
+
+    const [leads, campaigns] = await Promise.all([
+      this.prisma.lead.findMany({
+        where: {
+          organizationId,
+          deletedAt: null,
+          OR: [
+            { businessName: { contains: q, mode: 'insensitive' } },
+            { businessEmail: { contains: q, mode: 'insensitive' } },
+            { location: { contains: q, mode: 'insensitive' } },
+            { businessCategory: { contains: q, mode: 'insensitive' } },
+          ],
+        },
+        select: {
+          id: true,
+          businessName: true,
+          businessEmail: true,
+          location: true,
+          businessCategory: true,
+          status: true,
+        },
+        take: 5,
+      }),
+      this.prisma.campaign.findMany({
+        where: {
+          organizationId,
+          name: { contains: q, mode: 'insensitive' },
+        },
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          dailyLimit: true,
+        },
+        take: 5,
+      }),
+    ]);
+
+    return { leads, campaigns };
+  }
 }

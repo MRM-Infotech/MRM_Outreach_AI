@@ -31,7 +31,31 @@ export interface DashboardOverview {
   }>;
 }
 
+export interface QuickSearchResult {
+  leads: Array<{
+    id: string;
+    businessName: string;
+    businessEmail: string | null;
+    location: string | null;
+    businessCategory: string | null;
+    status: string;
+  }>;
+  campaigns: Array<{
+    id: string;
+    name: string;
+    status: string;
+    dailyLimit: number;
+  }>;
+}
+
 export async function getDashboardOverview(): Promise<DashboardOverview> {
   const { data } = await apiClient.get<DashboardOverview>('/dashboard/overview');
+  return data;
+}
+
+export async function globalQuickSearch(query: string): Promise<QuickSearchResult> {
+  const { data } = await apiClient.get<QuickSearchResult>('/dashboard/search', {
+    params: { q: query },
+  });
   return data;
 }
