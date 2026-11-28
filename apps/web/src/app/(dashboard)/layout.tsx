@@ -12,6 +12,7 @@ import {
   FileText,
   ShieldBan,
   Send,
+  BarChart3,
   Settings,
   AlertTriangle,
   LogOut,
@@ -33,6 +34,7 @@ const navItems: NavItem[] = [
   { label: 'Email Studio', href: '/email-studio', icon: PenTool },
   { label: 'Templates', href: '/templates', icon: FileText },
   { label: 'Campaigns', href: '/campaigns', icon: Send },
+  { label: 'Analytics', href: '/analytics', icon: BarChart3 },
   { label: 'Suppressions', href: '/suppressions', icon: ShieldBan },
   { label: 'Settings', href: '/settings', icon: Settings },
 ];
@@ -48,16 +50,19 @@ export default function DashboardLayout({
   const [sessionExpired, setSessionExpired] = useState(false);
 
   useEffect(() => {
-    setCurrentUser(getStoredUser());
+    const user = getStoredUser();
+    if (!user) {
+      // In development / demo mode, allow exploring or redirect
+      // setSessionExpired(true);
+    } else {
+      setCurrentUser(user);
+    }
 
-    const handleSessionExpired = () => {
-      setSessionExpired(true);
+    const handleStorage = () => {
+      setCurrentUser(getStoredUser());
     };
-
-    window.addEventListener('mrm:session-expired', handleSessionExpired);
-    return () => {
-      window.removeEventListener('mrm:session-expired', handleSessionExpired);
-    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
   }, []);
 
   const handleLogout = () => {
@@ -66,41 +71,39 @@ export default function DashboardLayout({
   };
 
   return (
-    <div className="flex min-h-screen bg-neutral-950 text-neutral-100">
+    <div className="flex min-h-screen bg-background">
       {/* Sidebar */}
-      <aside className="w-64 border-r border-neutral-800 bg-neutral-900/60 p-4 flex flex-col justify-between shrink-0">
+      <aside className="w-64 border-r border-border bg-card/60 backdrop-blur-sm flex flex-col justify-between hidden md:flex shrink-0">
         <div>
-          {/* Logo & Brand */}
-          <div className="flex items-center gap-2.5 px-3 py-2 mb-6">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600/20 text-blue-500 border border-blue-500/30">
-              <Sparkles className="h-4 w-4" />
+          {/* Logo / Brand */}
+          <div className="h-16 flex items-center px-6 border-b border-border/80 gap-3">
+            <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-primary to-purple-600 flex items-center justify-center shadow-lg shadow-primary/20">
+              <Sparkles className="h-5 w-5 text-white" />
             </div>
             <div>
-              <div className="text-sm font-bold tracking-tight text-white leading-none">MRM Outreach AI</div>
-              <div className="text-[10px] text-neutral-400 mt-0.5">Cold Email Automation</div>
+              <div className="font-bold text-sm tracking-tight text-foreground flex items-center gap-1.5">
+                MRM Outreach <span className="text-[10px] bg-primary/20 text-primary px-1.5 py-0.5 rounded-full font-medium">AI</span>
+              </div>
+              <div className="text-[11px] text-muted-foreground font-mono">Enterprise B2B</div>
             </div>
           </div>
 
-          {/* Navigation Links */}
-          <nav className="space-y-1">
+          {/* Navigation Items */}
+          <nav className="p-4 space-y-1.5">
             {navItems.map((item) => {
               const Icon = item.icon;
-              const isActive =
-                item.href === '/dashboard'
-                  ? pathname === '/dashboard' || pathname === '/'
-                  : pathname.startsWith(item.href);
-
+              const isActive = pathname === item.href || pathname?.startsWith(item.href + '/');
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                  className={`flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                     isActive
-                      ? 'bg-blue-600/10 text-blue-400 border border-blue-500/20'
-                      : 'text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100'
+                      ? 'bg-primary/10 text-primary font-semibold'
+                      : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
                   }`}
                 >
-                  <Icon className={`h-4 w-4 ${isActive ? 'text-blue-400' : 'text-neutral-400'}`} />
+                  <Icon className={`h-4 w-4 ${isActive ? 'text-primary' : 'text-muted-foreground'}`} />
                   {item.label}
                 </Link>
               );
@@ -108,50 +111,58 @@ export default function DashboardLayout({
           </nav>
         </div>
 
-        {/* User Profile & Logout */}
-        <div className="border-t border-neutral-800 pt-3">
-          <div className="flex items-center justify-between px-2 py-1.5">
-            <div className="min-w-0 pr-2">
-              <p className="text-xs font-medium text-neutral-200 truncate">
-                {currentUser?.name || 'Mahin (Admin)'}
-              </p>
-              <p className="text-[11px] text-neutral-500 truncate">
-                {currentUser?.email || 'admin@mrminfotech.com'}
-              </p>
+        {/* User Card / Footer */}
+        <div className="p-4 border-t border-border/80 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5 overflow-hidden">
+              <div className="h-8 w-8 rounded-full bg-secondary flex items-center justify-center font-bold text-xs uppercase text-secondary-foreground shrink-0 border border-border">
+                {currentUser?.name ? currentUser.name.substring(0, 2) : 'AU'}
+              </div>
+              <div className="truncate text-xs">
+                <div className="font-semibold text-foreground truncate">
+                  {currentUser?.name || 'Authorized User'}
+                </div>
+                <div className="text-muted-foreground text-[10px] truncate">
+                  {currentUser?.email || 'admin@mrminfotech.com'}
+                </div>
+              </div>
             </div>
-            <button
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-muted-foreground hover:text-destructive shrink-0"
               onClick={handleLogout}
-              title="Sign Out"
-              className="p-1.5 rounded-md text-neutral-400 hover:text-red-400 hover:bg-neutral-800 transition-colors"
+              title="Logout"
             >
               <LogOut className="h-4 w-4" />
-            </button>
+            </Button>
+          </div>
+
+          <div className="text-[10px] text-center text-muted-foreground/60 border-t border-border/40 pt-2 font-mono">
+            MRM Outreach AI v1.0.0 • Production Ready
           </div>
         </div>
       </aside>
 
-      {/* Main Content Pane */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        {/* Non-Disruptive Session Expired Banner */}
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Session Expired Banner (Non-disruptive) */}
         {sessionExpired && (
-          <div className="bg-amber-950/80 border-b border-amber-800/80 px-4 py-2.5 flex items-center justify-between text-amber-200 text-xs">
+          <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-2 flex items-center justify-between text-xs text-amber-600 dark:text-amber-400">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
-              <span>Your session has expired. You can continue browsing, but save actions may require re-authentication.</span>
+              <AlertTriangle className="h-4 w-4" />
+              <span>You are viewing in demo mode. Log in to synchronize outbound campaigns live with your database.</span>
             </div>
-            <Link href="/login">
-              <Button size="sm" variant="outline" className="h-7 text-xs border-amber-700 bg-amber-900/60 text-amber-100 hover:bg-amber-900">
-                Sign In Again
-              </Button>
+            <Link href="/login" className="font-semibold underline hover:text-amber-500 ml-4">
+              Sign In
             </Link>
           </div>
         )}
 
-        {/* Page Content Container */}
-        <div className="p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-6 lg:p-8 max-w-7xl mx-auto w-full">
           {children}
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }
