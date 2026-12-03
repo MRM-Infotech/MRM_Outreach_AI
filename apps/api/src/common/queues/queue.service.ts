@@ -33,6 +33,23 @@ export class QueueService implements OnModuleDestroy {
     return createBullRedisConnection();
   }
 
+  async ping(): Promise<boolean> {
+    const conn = createBullRedisConnection();
+    try {
+      const pong = await Promise.race([
+        conn.ping(),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('REDIS_PING_TIMEOUT')), 2000),
+        ),
+      ]);
+      return pong === 'PONG';
+    } catch {
+      return false;
+    } finally {
+      await conn.quit().catch(() => conn.disconnect());
+    }
+  }
+
   private getOrCreateConnection(): IORedis {
     if (!this.connection) {
       this.connection = this.createRedisConnection();

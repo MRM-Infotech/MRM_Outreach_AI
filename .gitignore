@@ -19,6 +19,7 @@ out/
 
 # Python
 venv/
+.venv/
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -53,6 +54,8 @@ coverage/
 # Misc
 *.tsbuildinfo
 
-# Generated Exports (XLSX)
+# Generated Exports & Temp Benchmarks
 storage/exports/
 apps/api/storage/exports/
+tmp/
+apps/api/tmp/

@@ -1,5 +1,9 @@
 export function getWorkerUrl(): string {
-  return process.env.WORKER_URL || 'http://localhost:8001';
+  const raw = (process.env.WORKER_URL || 'http://localhost:8001').trim();
+  if (/^https?:\/\//i.test(raw)) {
+    return raw;
+  }
+  return `http://${raw}`;
 }
 
 export function getWorkerHeaders(): Record<string, string> {

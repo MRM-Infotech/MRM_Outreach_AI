@@ -1,0 +1,74 @@
+services:
+  # 1. Managed Redis for BullMQ Queues
+  - type: keyvalue
+    name: mrm-outreach-redis
+    plan: free
+    ipAllowList: [] # Internal private network access only
+
+  # 2. Private Python Scraper & AI Micro-Worker (NOT publicly exposed)
+  - type: pserv
+    name: mrm-outreach-worker
+    runtime: docker
+    dockerContext: .
+    dockerfilePath: ./infrastructure/docker/worker.Dockerfile
+    plan: starter
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: INTERNAL_WORKER_SECRET
+        sync: false
+
+  # 3. Public Node.js API & BullMQ Workers
+  - type: web
+    name: mrm-outreach-api
+    runtime: docker
+    dockerContext: .
+    dockerfilePath: ./infrastructure/docker/api.Dockerfile
+    plan: starter
+    healthCheckPath: /healthz
+    preDeployCommand: npx prisma migrate deploy --schema=packages/database/prisma
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3001"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: mrm-outreach-redis
+          property: connectionString
+      - key: WORKER_URL
+        fromService:
+          type: pserv
+          name: mrm-outreach-worker
+          property: hostport
+      - key: DATABASE_URL
+        sync: false # Neon pooled URL using least-privilege mrm_app_user
+      - key: DIRECT_URL
+        sync: false # Neon direct URL for preDeployCommand migrations
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRATION
+        value: 7d
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: INTERNAL_WORKER_SECRET
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false # Set to your live Vercel URL, e.g. https://mrm-outreach.vercel.app
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: LLM_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GOOGLE_PLACES_API_KEY
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_REGION
+        value: us-east-1
+      - key: SES_FROM_EMAIL
+        value: outreach@mail.mrminfotech.com
