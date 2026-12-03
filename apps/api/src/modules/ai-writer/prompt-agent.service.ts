@@ -332,6 +332,20 @@ export class PromptAgentService {
     return updated;
   }
 
+  async findOne(organizationId: string, runId: string) {
+    const agentRun = await this.prisma.withWorkspace(organizationId, (tx) =>
+      tx.agentRun.findFirst({
+        where: { id: runId, organizationId },
+      }),
+    );
+
+    if (!agentRun) {
+      throw new NotFoundException(`Agent run "${runId}" not found`);
+    }
+
+    return agentRun;
+  }
+
   async findAll(organizationId: string) {
     return this.prisma.withWorkspace(organizationId, (tx) =>
       tx.agentRun.findMany({
@@ -350,6 +364,15 @@ export class PromptAgentService {
 
       if (!existing) {
         throw new NotFoundException(`Agent run "${runId}" not found`);
+      }
+
+      if (
+        existing.status !== AgentRunStatus.AWAITING_APPROVAL &&
+        existing.status !== AgentRunStatus.NEEDS_CLARIFICATION
+      ) {
+        throw new BadRequestException(
+          `Agent run cannot be rejected from status ${existing.status}`,
+        );
       }
 
       return tx.agentRun.update({

@@ -1,5 +1,3 @@
-<<<<<<< HEAD
-=======
 -- Migration: v1.1 schema additions + PostgreSQL RLS policies
 
 -- 1. Enums
@@ -160,4 +158,3 @@ BEGIN
     );
   END LOOP;
 END $$;
->>>>>>> 683c99d (Add BullMQ workers for XLSX exports and approved v1.1 agent runs)

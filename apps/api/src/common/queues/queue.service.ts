@@ -12,11 +12,8 @@ import {
 export const QUEUE_NAMES = {
   SCRAPE_JOBS: 'scrape-jobs',
   LEAD_ENRICHMENT: 'lead-enrichment',
-<<<<<<< HEAD
-=======
   EXPORT_JOBS: V11_QUEUE_NAMES.EXPORTS,
   AGENT_RUNS: V11_QUEUE_NAMES.AGENT_RUNS,
->>>>>>> 683c99d (Add BullMQ workers for XLSX exports and approved v1.1 agent runs)
 } as const;
 
 @Injectable()
@@ -85,8 +82,6 @@ export class QueueService implements OnModuleDestroy {
     });
   }
 
-<<<<<<< HEAD
-=======
   async enqueueExportJob(data: {
     organizationId: string;
     exportId: string;
@@ -107,7 +102,6 @@ export class QueueService implements OnModuleDestroy {
     });
   }
 
->>>>>>> 683c99d (Add BullMQ workers for XLSX exports and approved v1.1 agent runs)
   async onModuleDestroy() {
     for (const queue of this.queues.values()) {
       await queue.close().catch(() => undefined);

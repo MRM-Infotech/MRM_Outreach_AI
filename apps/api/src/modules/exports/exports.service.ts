@@ -11,19 +11,10 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { QueueService } from '../../common/queues/queue.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { SUPPORTED_EXPORT_FIELDS } from '../leads/services/xlsx-export.service';
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
->>>>>>> 683c99d (Add BullMQ workers for XLSX exports and approved v1.1 agent runs)
 import {
   resolveWorkspaceExportDir,
   STORAGE_EXPORTS_BASE_DIR,
 } from '../../workers/v11.workers';
-<<<<<<< HEAD
-=======
->>>>>>> 8f2b2ac (feat(v1.1): add RLS hardening, 4-state email validation, XLSX export, bounded prompt agent, and deliverability guard)
-=======
->>>>>>> 683c99d (Add BullMQ workers for XLSX exports and approved v1.1 agent runs)
 
 export interface CreateTemplateInput {
   name: string;
@@ -43,15 +34,7 @@ export interface CreateExportInput {
 
 @Injectable()
 export class ExportsService {
-<<<<<<< HEAD
-<<<<<<< HEAD
   private readonly exportBaseDir = STORAGE_EXPORTS_BASE_DIR;
-=======
-  private readonly exportBaseDir = path.resolve(process.cwd(), 'tmp', 'exports');
->>>>>>> 8f2b2ac (feat(v1.1): add RLS hardening, 4-state email validation, XLSX export, bounded prompt agent, and deliverability guard)
-=======
-  private readonly exportBaseDir = STORAGE_EXPORTS_BASE_DIR;
->>>>>>> 683c99d (Add BullMQ workers for XLSX exports and approved v1.1 agent runs)
 
   constructor(
     private readonly prisma: PrismaService,
@@ -60,28 +43,11 @@ export class ExportsService {
   ) {}
 
   getWorkspaceExportDir(organizationId: string): string {
-<<<<<<< HEAD
-<<<<<<< HEAD
     try {
       return resolveWorkspaceExportDir(organizationId);
     } catch {
       throw new BadRequestException('Invalid workspace export directory');
     }
-=======
-    const safeOrg = organizationId.replace(/[^a-zA-Z0-9_-]/g, '');
-    const resolved = path.resolve(this.exportBaseDir, safeOrg);
-    if (!resolved.startsWith(this.exportBaseDir + path.sep)) {
-      throw new BadRequestException('Invalid workspace export directory');
-    }
-    return resolved;
->>>>>>> 8f2b2ac (feat(v1.1): add RLS hardening, 4-state email validation, XLSX export, bounded prompt agent, and deliverability guard)
-=======
-    try {
-      return resolveWorkspaceExportDir(organizationId);
-    } catch {
-      throw new BadRequestException('Invalid workspace export directory');
-    }
->>>>>>> 683c99d (Add BullMQ workers for XLSX exports and approved v1.1 agent runs)
   }
 
   async createTemplate(

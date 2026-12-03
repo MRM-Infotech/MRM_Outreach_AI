@@ -29,6 +29,16 @@ export class AgentController {
     return this.promptAgentService.findAll(orgId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER, UserRole.VIEWER)
+  @Get(':runId')
+  async getRun(
+    @CurrentOrg() orgId: string,
+    @Param('runId', new ParseUUIDPipe()) runId: string,
+  ) {
+    const agentRun = await this.promptAgentService.findOne(orgId, runId);
+    return { agentRun };
+  }
+
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post('plan')
   @HttpCode(HttpStatus.CREATED)
@@ -66,10 +76,11 @@ export class AgentController {
     @CurrentAuth() auth: AuthContext,
     @Param('runId', new ParseUUIDPipe()) runId: string,
   ) {
-    return this.promptAgentService.rejectRun(
+    const agentRun = await this.promptAgentService.rejectRun(
       auth.organizationId,
       auth.userId,
       runId,
     );
+    return { agentRun };
   }
 }

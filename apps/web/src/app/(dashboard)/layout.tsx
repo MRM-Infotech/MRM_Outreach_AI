@@ -20,6 +20,7 @@ import {
   Search,
   Command,
   Globe,
+  Bot,
   Menu,
   X,
 } from 'lucide-react';
@@ -48,6 +49,7 @@ const navItems: NavItem[] = [
   { label: 'Lead Scraper & Import', href: '/imports', icon: Globe },
   { label: 'Pipeline', href: '/pipeline', icon: Kanban },
   { label: 'AI Analysis', href: '/analysis', icon: Sparkles },
+  { label: 'AI Agent', href: '/agent', icon: Bot },
   { label: 'Email Studio', href: '/email-studio', icon: PenTool },
   { label: 'Templates', href: '/templates', icon: FileText },
   { label: 'Campaigns', href: '/campaigns', icon: Send },
