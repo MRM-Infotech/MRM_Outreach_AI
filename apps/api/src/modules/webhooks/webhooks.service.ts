@@ -10,6 +10,7 @@ import * as crypto from 'crypto';
 import { z } from 'zod';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { shouldAutoPauseCampaign } from '../campaigns/services/deliverability-guard.service';
 
 const snsEnvelopeSchema = z.object({
   Type: z.enum([
@@ -354,6 +355,48 @@ export class WebhooksService {
           where: { id: emailMessage.campaignRecipientId, organizationId },
           data: { status: 'DELIVERED' },
         });
+      }
+
+      if (eventType === 'Bounce' || eventType === 'Complaint') {
+        const campaignId = emailMessage.campaignRecipient?.campaignId;
+        if (campaignId) {
+          const [sentTotal, bounceTotal, complaintTotal] = await Promise.all([
+            tx.emailMessage.count({
+              where: {
+                organizationId,
+                campaignRecipient: { campaignId },
+                status: { in: ['SENT', 'DELIVERED', 'BOUNCED', 'COMPLAINED'] },
+              },
+            }),
+            tx.emailMessage.count({
+              where: {
+                organizationId,
+                campaignRecipient: { campaignId },
+                status: 'BOUNCED',
+              },
+            }),
+            tx.emailMessage.count({
+              where: {
+                organizationId,
+                campaignRecipient: { campaignId },
+                status: 'COMPLAINED',
+              },
+            }),
+          ]);
+
+          const pauseCheck = shouldAutoPauseCampaign({
+            sentCount: sentTotal,
+            hardBounceCount: bounceTotal,
+            complaintCount: complaintTotal,
+          });
+
+          if (pauseCheck.pause) {
+            await tx.campaign.updateMany({
+              where: { id: campaignId, organizationId, status: 'RUNNING' },
+              data: { status: 'PAUSED' },
+            });
+          }
+        }
       }
     });
 

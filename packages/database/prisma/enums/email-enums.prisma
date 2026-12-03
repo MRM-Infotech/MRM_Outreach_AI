@@ -23,6 +23,23 @@ enum RecipientStatus {
   FAILED
 }
 
+enum CampaignLeadStatus {
+  DRAFTED
+  APPROVED
+  SENDING
+  SENT
+  FAILED
+  BOUNCED
+  UNSUBSCRIBED
+}
+
+enum ExportStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
 enum MessageStatus {
   QUEUED
   SENT

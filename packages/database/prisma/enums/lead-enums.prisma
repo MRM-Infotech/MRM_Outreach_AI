@@ -16,6 +16,21 @@ enum LeadStatus {
   CONVERTED
   NOT_INTERESTED
   INVALID
+  EXCLUDED
+}
+
+enum EmailValidationStatus {
+  VALID
+  INVALID
+  RISKY
+  UNKNOWN
+}
+
+enum EmailSource {
+  UPLOADED
+  CONTACT_PAGE
+  ENRICHMENT_API
+  MANUAL
 }
 
 enum LeadSourceType {

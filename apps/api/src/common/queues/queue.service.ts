@@ -5,6 +5,8 @@ import IORedis from 'ioredis';
 export const QUEUE_NAMES = {
   SCRAPE_JOBS: 'scrape-jobs',
   LEAD_ENRICHMENT: 'lead-enrichment',
+  EXPORT_JOBS: 'export-jobs',
+  AGENT_RUNS: 'agent-runs',
 } as const;
 
 @Injectable()
@@ -78,6 +80,26 @@ export class QueueService implements OnModuleDestroy {
     const queue = this.getQueue(QUEUE_NAMES.LEAD_ENRICHMENT);
     return queue.add('enrich-lead', data, {
       jobId: `enrich-${data.organizationId}-${data.leadId}`,
+    });
+  }
+
+  async enqueueExportJob(data: {
+    organizationId: string;
+    exportId: string;
+  }) {
+    const queue = this.getQueue(QUEUE_NAMES.EXPORT_JOBS);
+    return queue.add('export-xlsx', data, {
+      jobId: `export-${data.exportId}`,
+    });
+  }
+
+  async enqueueAgentRun(data: {
+    organizationId: string;
+    agentRunId: string;
+  }) {
+    const queue = this.getQueue(QUEUE_NAMES.AGENT_RUNS);
+    return queue.add('execute-agent-run', data, {
+      jobId: `agent-${data.agentRunId}`,
     });
   }
 

@@ -31,5 +31,10 @@ export const updateLeadZodSchema = z
   })
   .strict();
 
+export const validateLeadEmailsSchema = z.object({
+  leadIds: z.array(z.string().uuid()).min(1).max(200),
+});
+
 export type QueryLeadsZodDto = z.infer<typeof queryLeadsZodSchema>;
 export type UpdateLeadZodDto = z.infer<typeof updateLeadZodSchema>;
+export type ValidateLeadEmailsDto = z.infer<typeof validateLeadEmailsSchema>;

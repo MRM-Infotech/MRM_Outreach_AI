@@ -37,6 +37,8 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { SavedViewsModule } from './modules/saved-views/saved-views.module';
 import { ScrapeJobsModule } from './modules/scrape-jobs/scrape-jobs.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
+import { AiWriterModule } from './modules/ai-writer/ai-writer.module';
+import { ExportsModule } from './modules/exports/exports.module';
 
 @Module({
   imports: [
@@ -69,6 +71,8 @@ import { WebhooksModule } from './modules/webhooks/webhooks.module';
     SavedViewsModule,
     ScrapeJobsModule,
     WebhooksModule,
+    AiWriterModule,
+    ExportsModule,
   ],
   providers: [
     GeminiProvider,

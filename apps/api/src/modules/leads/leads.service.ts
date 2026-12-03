@@ -6,7 +6,8 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
-import { LeadStatus, Prisma } from '@prisma/client';
+import { EmailAnalyzerService } from './services/email-analyzer.service';
+import { LeadStatus, Prisma, VerificationStatus } from '@prisma/client';
 import { CreateLeadDto } from './dto/create-lead.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 import { QueryLeadsDto } from './dto/query-leads.dto';
@@ -32,6 +33,7 @@ export class LeadsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
+    private readonly emailAnalyzer?: EmailAnalyzerService,
   ) {}
 
   private async getOrCreateDefaultOrgId(orgId?: string): Promise<string> {
@@ -733,5 +735,56 @@ export class LeadsService {
     });
 
     return `\uFEFF${csvContent}`; // UTF-8 BOM for Excel
+  }
+
+  async validateLeadEmails(
+    organizationId: string,
+    leadIds: string[],
+    userId?: string,
+  ) {
+    const leads = await this.prisma.withWorkspace(organizationId, (tx) =>
+      tx.lead.findMany({
+        where: {
+          organizationId,
+          id: { in: leadIds },
+          deletedAt: null,
+          businessEmail: { not: null },
+        },
+        select: { id: true, businessEmail: true },
+      }),
+    );
+
+    const summary = { VALID: 0, INVALID: 0, RISKY: 0, UNKNOWN: 0 };
+    const analyzer = this.emailAnalyzer ?? new EmailAnalyzerService(this.prisma);
+
+    for (const lead of leads) {
+      if (!lead.businessEmail) continue;
+      const result = await analyzer.analyzeEmailAddress(lead.businessEmail);
+      summary[result.status] += 1;
+
+      await this.prisma.withWorkspace(organizationId, (tx) =>
+        tx.lead.updateMany({
+          where: { id: lead.id, organizationId },
+          data: {
+            emailStatus: result.status,
+            verificationStatus: result.status as unknown as VerificationStatus,
+            emailReasonCode: result.reasonCode,
+            emailSuggestion: result.suggestedCorrection,
+            emailCheckedAt: result.checkedAt,
+          },
+        }),
+      );
+    }
+
+    await this.auditLogs.record({
+      organizationId,
+      userId,
+      action: 'LEADS_EMAILS_VALIDATED',
+      entityType: 'Lead',
+      entityId: 'validate-emails',
+      metadata: { checked: leads.length, summary },
+    });
+
+    return { checked: leads.length, summary };
   }
 }

@@ -21,8 +21,10 @@ import { QueryLeadsDto } from './dto/query-leads.dto';
 import {
   queryLeadsZodSchema,
   updateLeadZodSchema,
+  validateLeadEmailsSchema,
   type QueryLeadsZodDto,
   type UpdateLeadZodDto,
+  type ValidateLeadEmailsDto,
 } from './dto/leads-zod.schema';
 import { CommitImportDto } from './dto/import-lead.dto';
 import { CreateLeadActivityDto, UpdateLeadStageDto } from './dto/lead-activity.dto';
@@ -90,6 +92,19 @@ export class LeadsController {
     @CurrentAuth() auth: AuthContext,
   ) {
     return this.leadsService.bulkRemove(dto, auth.organizationId, auth.userId);
+  }
+
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
+  @Post('validate-emails')
+  validateEmails(
+    @Body(new ZodValidationPipe(validateLeadEmailsSchema)) dto: ValidateLeadEmailsDto,
+    @CurrentAuth() auth: AuthContext,
+  ) {
+    return this.leadsService.validateLeadEmails(
+      auth.organizationId,
+      dto.leadIds,
+      auth.userId,
+    );
   }
 
   @Get(':id')

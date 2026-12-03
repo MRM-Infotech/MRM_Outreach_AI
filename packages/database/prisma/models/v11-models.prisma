@@ -1,0 +1,90 @@
+model Template {
+  id                 String   @id @default(uuid())
+  organizationId     String
+  createdById        String?
+  name               String
+  headers            String[]
+  columnMapping      Json
+  unsupportedColumns String[] @default([])
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  exports      ExportJob[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@map("templates")
+}
+
+model ExportJob {
+  id                String       @id @default(uuid())
+  organizationId    String
+  createdById       String?
+  templateId        String?
+  status            ExportStatus @default(QUEUED)
+  filters           Json?
+  selectedColumns   String[]     @default([])
+  rowCount          Int          @default(0)
+  fileRef           String?
+  downloadTokenHash String?      @unique
+  downloadExpiresAt DateTime?
+  errorMessage      String?
+  completedAt       DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  template     Template?    @relation(fields: [templateId, organizationId], references: [id, organizationId], onDelete: SetNull)
+
+  @@index([organizationId, status, createdAt(sort: Desc)])
+  @@map("export_jobs")
+}
+
+model Draft {
+  id           String      @id @default(uuid())
+  organizationId String
+  campaignId   String?
+  leadId       String
+  llmProvider  String
+  llmModel     String
+  subject      String
+  bodyText     String
+  status       DraftStatus @default(DRAFT)
+  approvedById String?
+  approvedAt   DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lead         Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status, createdAt(sort: Desc)])
+  @@index([organizationId, leadId])
+  @@map("drafts")
+}
+
+model AgentRun {
+  id                 String         @id @default(uuid())
+  organizationId     String
+  createdById        String?
+  prompt             String
+  llmProvider        String
+  llmModel           String
+  parsedPlan         Json
+  estimatedLeadCount Int            @default(0)
+  estimatedCostUsd   Decimal        @default(0) @db.Decimal(10, 4)
+  unsupportedFields  String[]       @default([])
+  clarifyingQuestion String?
+  status             AgentRunStatus @default(AWAITING_APPROVAL)
+  approvedById       String?
+  approvedAt         DateTime?
+  executionSummary   Json?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status, createdAt(sort: Desc)])
+  @@map("agent_runs")
+}
