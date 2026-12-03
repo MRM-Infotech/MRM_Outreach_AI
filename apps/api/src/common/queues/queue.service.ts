@@ -12,8 +12,6 @@ import {
 export const QUEUE_NAMES = {
   SCRAPE_JOBS: 'scrape-jobs',
   LEAD_ENRICHMENT: 'lead-enrichment',
-  EXPORT_JOBS: V11_QUEUE_NAMES.EXPORTS,
-  AGENT_RUNS: V11_QUEUE_NAMES.AGENT_RUNS,
 } as const;
 
 @Injectable()
@@ -79,26 +77,6 @@ export class QueueService implements OnModuleDestroy {
     const queue = this.getQueue(QUEUE_NAMES.LEAD_ENRICHMENT);
     return queue.add('enrich-lead', data, {
       jobId: `enrich-${data.organizationId}-${data.leadId}`,
-    });
-  }
-
-  async enqueueExportJob(data: {
-    organizationId: string;
-    exportId: string;
-  }) {
-    return enqueueV11ExportJob({
-      workspaceId: data.organizationId,
-      exportId: data.exportId,
-    });
-  }
-
-  async enqueueAgentRun(data: {
-    organizationId: string;
-    agentRunId: string;
-  }) {
-    return enqueueV11AgentRun({
-      workspaceId: data.organizationId,
-      agentRunId: data.agentRunId,
     });
   }
 

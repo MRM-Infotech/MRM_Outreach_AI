@@ -35,7 +35,11 @@ model ExportJob {
   updatedAt         DateTime     @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+<<<<<<< HEAD
   template     Template?    @relation(fields: [templateId], references: [id], onDelete: SetNull)
+=======
+  template     Template?    @relation(fields: [templateId, organizationId], references: [id, organizationId], onDelete: SetNull)
+>>>>>>> 8f2b2ac (feat(v1.1): add RLS hardening, 4-state email validation, XLSX export, bounded prompt agent, and deliverability guard)
 
   @@index([organizationId, status, createdAt(sort: Desc)])
   @@map("export_jobs")

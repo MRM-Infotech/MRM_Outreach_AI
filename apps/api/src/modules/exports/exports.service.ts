@@ -11,10 +11,13 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { QueueService } from '../../common/queues/queue.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { SUPPORTED_EXPORT_FIELDS } from '../leads/services/xlsx-export.service';
+<<<<<<< HEAD
 import {
   resolveWorkspaceExportDir,
   STORAGE_EXPORTS_BASE_DIR,
 } from '../../workers/v11.workers';
+=======
+>>>>>>> 8f2b2ac (feat(v1.1): add RLS hardening, 4-state email validation, XLSX export, bounded prompt agent, and deliverability guard)
 
 export interface CreateTemplateInput {
   name: string;
@@ -34,7 +37,11 @@ export interface CreateExportInput {
 
 @Injectable()
 export class ExportsService {
+<<<<<<< HEAD
   private readonly exportBaseDir = STORAGE_EXPORTS_BASE_DIR;
+=======
+  private readonly exportBaseDir = path.resolve(process.cwd(), 'tmp', 'exports');
+>>>>>>> 8f2b2ac (feat(v1.1): add RLS hardening, 4-state email validation, XLSX export, bounded prompt agent, and deliverability guard)
 
   constructor(
     private readonly prisma: PrismaService,
@@ -43,11 +50,20 @@ export class ExportsService {
   ) {}
 
   getWorkspaceExportDir(organizationId: string): string {
+<<<<<<< HEAD
     try {
       return resolveWorkspaceExportDir(organizationId);
     } catch {
       throw new BadRequestException('Invalid workspace export directory');
     }
+=======
+    const safeOrg = organizationId.replace(/[^a-zA-Z0-9_-]/g, '');
+    const resolved = path.resolve(this.exportBaseDir, safeOrg);
+    if (!resolved.startsWith(this.exportBaseDir + path.sep)) {
+      throw new BadRequestException('Invalid workspace export directory');
+    }
+    return resolved;
+>>>>>>> 8f2b2ac (feat(v1.1): add RLS hardening, 4-state email validation, XLSX export, bounded prompt agent, and deliverability guard)
   }
 
   async createTemplate(
