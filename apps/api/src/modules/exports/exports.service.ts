@@ -11,6 +11,10 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { QueueService } from '../../common/queues/queue.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { SUPPORTED_EXPORT_FIELDS } from '../leads/services/xlsx-export.service';
+import {
+  resolveWorkspaceExportDir,
+  STORAGE_EXPORTS_BASE_DIR,
+} from '../../workers/v11.workers';
 
 export interface CreateTemplateInput {
   name: string;
@@ -30,7 +34,7 @@ export interface CreateExportInput {
 
 @Injectable()
 export class ExportsService {
-  private readonly exportBaseDir = path.resolve(process.cwd(), 'tmp', 'exports');
+  private readonly exportBaseDir = STORAGE_EXPORTS_BASE_DIR;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -39,12 +43,11 @@ export class ExportsService {
   ) {}
 
   getWorkspaceExportDir(organizationId: string): string {
-    const safeOrg = organizationId.replace(/[^a-zA-Z0-9_-]/g, '');
-    const resolved = path.resolve(this.exportBaseDir, safeOrg);
-    if (!resolved.startsWith(this.exportBaseDir + path.sep)) {
+    try {
+      return resolveWorkspaceExportDir(organizationId);
+    } catch {
       throw new BadRequestException('Invalid workspace export directory');
     }
-    return resolved;
   }
 
   async createTemplate(

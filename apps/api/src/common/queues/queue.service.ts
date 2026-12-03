@@ -1,12 +1,19 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import IORedis from 'ioredis';
+import {
+  closeV11Queues,
+  createBullRedisConnection,
+  enqueueAgentRun as enqueueV11AgentRun,
+  enqueueExportJob as enqueueV11ExportJob,
+  QUEUE_NAMES as V11_QUEUE_NAMES,
+} from './v11.queues';
 
 export const QUEUE_NAMES = {
   SCRAPE_JOBS: 'scrape-jobs',
   LEAD_ENRICHMENT: 'lead-enrichment',
-  EXPORT_JOBS: 'export-jobs',
-  AGENT_RUNS: 'agent-runs',
+  EXPORT_JOBS: V11_QUEUE_NAMES.EXPORTS,
+  AGENT_RUNS: V11_QUEUE_NAMES.AGENT_RUNS,
 } as const;
 
 @Injectable()
@@ -23,15 +30,7 @@ export class QueueService implements OnModuleDestroy {
   }
 
   createRedisConnection(): IORedis {
-    const client = new IORedis(this.redisUrl, {
-      maxRetriesPerRequest: null,
-      enableReadyCheck: false,
-      lazyConnect: true,
-    });
-    client.on('error', (err) => {
-      this.logger.warn(`Redis connection error: ${err?.message || 'unknown'}`);
-    });
-    return client;
+    return createBullRedisConnection();
   }
 
   private getOrCreateConnection(): IORedis {
@@ -87,9 +86,9 @@ export class QueueService implements OnModuleDestroy {
     organizationId: string;
     exportId: string;
   }) {
-    const queue = this.getQueue(QUEUE_NAMES.EXPORT_JOBS);
-    return queue.add('export-xlsx', data, {
-      jobId: `export-${data.exportId}`,
+    return enqueueV11ExportJob({
+      workspaceId: data.organizationId,
+      exportId: data.exportId,
     });
   }
 
@@ -97,9 +96,9 @@ export class QueueService implements OnModuleDestroy {
     organizationId: string;
     agentRunId: string;
   }) {
-    const queue = this.getQueue(QUEUE_NAMES.AGENT_RUNS);
-    return queue.add('execute-agent-run', data, {
-      jobId: `agent-${data.agentRunId}`,
+    return enqueueV11AgentRun({
+      workspaceId: data.organizationId,
+      agentRunId: data.agentRunId,
     });
   }
 
@@ -107,6 +106,7 @@ export class QueueService implements OnModuleDestroy {
     for (const queue of this.queues.values()) {
       await queue.close().catch(() => undefined);
     }
+    await closeV11Queues();
     if (this.connection) {
       await this.connection.quit().catch(() => undefined);
     }

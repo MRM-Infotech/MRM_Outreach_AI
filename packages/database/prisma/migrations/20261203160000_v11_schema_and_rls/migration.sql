@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS "export_jobs" (
   "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "export_jobs_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "export_jobs_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT "export_jobs_templateId_organizationId_fkey" FOREIGN KEY ("templateId", "organizationId") REFERENCES "templates"("id", "organizationId") ON DELETE SET NULL ON UPDATE CASCADE
+  CONSTRAINT "export_jobs_templateId_fkey" FOREIGN KEY ("templateId") REFERENCES "templates"("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "export_jobs_downloadTokenHash_key" ON "export_jobs"("downloadTokenHash");
 CREATE INDEX IF NOT EXISTS "export_jobs_organizationId_status_createdAt_idx" ON "export_jobs"("organizationId", "status", "createdAt" DESC);

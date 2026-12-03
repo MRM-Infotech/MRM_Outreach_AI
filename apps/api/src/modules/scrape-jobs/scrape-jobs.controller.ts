@@ -9,7 +9,8 @@ import {
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { ScrapeJobsService } from './scrape-jobs.service';
-import { CreateScrapeJobDto, createScrapeJobSchema } from './dto/scrape-job.dto';
+import { createScrapeJobSchema } from './dto/scrape-job.dto';
+import type { CreateScrapeJobDto } from './dto/scrape-job.dto';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { CurrentAuth, CurrentOrg } from '../../common/decorators/tenant.decorator';
 import type { AuthContext } from '../../common/decorators/tenant.decorator';
