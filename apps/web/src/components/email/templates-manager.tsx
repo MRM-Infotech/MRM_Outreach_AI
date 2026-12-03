@@ -467,12 +467,13 @@ export function TemplatesManager() {
 
                     <div className="pt-2 border-t border-neutral-800">
                       <span className="text-neutral-500 text-[10px] block mb-1">Body Preview</span>
-                      <div
-                        className="text-neutral-300 space-y-2 leading-relaxed preview-content"
-                        dangerouslySetInnerHTML={{
-                          __html: renderLivePreview(formBody) || 'Start typing body...',
-                        }}
-                      />
+                      <div className="text-neutral-300 space-y-2 leading-relaxed whitespace-pre-wrap">
+                        {(renderLivePreview(formBody) || 'Start typing body...')
+                          .split(/\n\s*\n/)
+                          .map((paragraph, idx) => (
+                            <p key={idx}>{paragraph}</p>
+                          ))}
+                      </div>
                     </div>
                   </div>
                 </div>

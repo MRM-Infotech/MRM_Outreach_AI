@@ -17,3 +17,18 @@ model EmailEvent {
   @@index([occurredAt])
   @@map("email_events")
 }
+
+model WebhookEvent {
+  id              String   @id @default(uuid())
+  provider        String
+  externalEventId String
+  eventType       String
+  payload         Json?
+  processedAt     DateTime @default(now())
+  createdAt       DateTime @default(now())
+
+  @@unique([provider, externalEventId])
+  @@index([provider])
+  @@index([processedAt])
+  @@map("webhook_events")
+}

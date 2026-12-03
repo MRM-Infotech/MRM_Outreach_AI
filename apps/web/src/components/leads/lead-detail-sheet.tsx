@@ -34,6 +34,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { AiIntelligencePanel } from "@/components/analysis/ai-intelligence-panel";
 import { LeadContactsPanel } from "@/components/leads/lead-contacts-panel";
+import { toSafeHttpUrl } from "@/lib/utils";
 
 interface LeadDetailSheetProps {
   lead: (Lead & { problem?: string | null; aiSummary?: string | null }) | null;
@@ -249,27 +250,27 @@ export function LeadDetailSheet({
                 <div>
                   <span className="text-neutral-500 block mb-0.5">Online Profile</span>
                   <div className="flex items-center gap-2">
-                    {lead.website && (
+                    {toSafeHttpUrl(lead.website) && (
                       <a
-                        href={lead.website.startsWith("http") ? lead.website : `https://${lead.website}`}
+                        href={toSafeHttpUrl(lead.website)!}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="text-blue-400 hover:underline flex items-center gap-1"
                       >
                         <Globe className="h-3 w-3" /> Web
                       </a>
                     )}
-                    {lead.facebookUrl && (
+                    {toSafeHttpUrl(lead.facebookUrl) && (
                       <a
-                        href={lead.facebookUrl}
+                        href={toSafeHttpUrl(lead.facebookUrl)!}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="text-blue-400 hover:underline flex items-center gap-1"
                       >
                         <Facebook className="h-3 w-3" /> FB
                       </a>
                     )}
-                    {!lead.website && !lead.facebookUrl && (
+                    {!toSafeHttpUrl(lead.website) && !toSafeHttpUrl(lead.facebookUrl) && (
                       <span className="text-neutral-500">-</span>
                     )}
                   </div>

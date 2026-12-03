@@ -26,6 +26,7 @@ import {
   Check,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { computeIcpScore, toSafeHttpUrl } from '@/lib/utils';
 import {
   getLeads,
   createLead,
@@ -739,6 +740,7 @@ export function LeadsManager() {
                   </button>
                 </TableHead>
                 <TableHead className="text-neutral-400 text-xs font-semibold">Business Name</TableHead>
+                <TableHead className="text-neutral-400 text-xs font-semibold">ICP</TableHead>
                 {visibleCols.contacts && <TableHead className="text-neutral-400 text-xs font-semibold">Contact Info</TableHead>}
                 {visibleCols.onlinePresence && <TableHead className="text-neutral-400 text-xs font-semibold">Online Presence</TableHead>}
                 {visibleCols.categoryLocation && <TableHead className="text-neutral-400 text-xs font-semibold">Category & Location</TableHead>}
@@ -749,20 +751,23 @@ export function LeadsManager() {
             <TableBody className="divide-y divide-neutral-800/60">
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="h-32 text-center text-xs text-neutral-500">
+                  <TableCell colSpan={8} className="h-32 text-center text-xs text-neutral-500">
                     <Loader2 className="h-5 w-5 animate-spin mx-auto mb-2 text-blue-500" />
                     Loading prospect database...
                   </TableCell>
                 </TableRow>
               ) : leads.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="h-32 text-center text-xs text-neutral-500">
+                  <TableCell colSpan={8} className="h-32 text-center text-xs text-neutral-500">
                     No leads found matching your filters.
                   </TableCell>
                 </TableRow>
               ) : (
                 leads.map((lead) => {
                   const isSelected = selectedIds.includes(lead.id);
+                  const icp = computeIcpScore(lead);
+                  const safeWebUrl = toSafeHttpUrl(lead.website);
+                  const safeFbUrl = toSafeHttpUrl(lead.facebookUrl);
                   return (
                     <TableRow
                       key={lead.id}
@@ -795,6 +800,22 @@ export function LeadsManager() {
                         )}
                       </TableCell>
 
+                      {/* ICP Score */}
+                      <TableCell>
+                        <Badge
+                          variant="outline"
+                          className={`text-[10px] font-mono ${
+                            icp.tier === 'High'
+                              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                              : icp.tier === 'Medium'
+                              ? 'border-blue-500/40 bg-blue-500/10 text-blue-400'
+                              : 'border-neutral-700 bg-neutral-900 text-neutral-400'
+                          }`}
+                        >
+                          {icp.tier} {icp.score}
+                        </Badge>
+                      </TableCell>
+
                       {/* Contact Info */}
                       {visibleCols.contacts && (
                         <TableCell>
@@ -823,11 +844,11 @@ export function LeadsManager() {
                       {visibleCols.onlinePresence && (
                         <TableCell>
                           <div className="flex items-center gap-2">
-                            {lead.website ? (
+                            {safeWebUrl ? (
                               <a
-                                href={lead.website.startsWith('http') ? lead.website : `https://${lead.website}`}
+                                href={safeWebUrl}
                                 target="_blank"
-                                rel="noreferrer"
+                                rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
                                 className="text-blue-400 hover:underline flex items-center gap-1"
                               >
@@ -838,11 +859,11 @@ export function LeadsManager() {
                                 No Web
                               </Badge>
                             )}
-                            {lead.facebookUrl && (
+                            {safeFbUrl && (
                               <a
-                                href={lead.facebookUrl}
+                                href={safeFbUrl}
                                 target="_blank"
-                                rel="noreferrer"
+                                rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
                                 className="text-blue-400 hover:underline flex items-center gap-1"
                               >

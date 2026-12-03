@@ -6,14 +6,16 @@ import {
   Param,
   Body,
   Query,
-  Headers,
 } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
 import { EmailDraftsService } from './email-drafts.service';
 import {
   UpdateStudioDraftDto,
   SendTestEmailDto,
   RegenerateDraftDto,
 } from './dto/email-draft.dto';
+import { CurrentOrg } from '../../common/decorators/tenant.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 
 @Controller('email-drafts')
 export class EmailDraftsController {
@@ -23,48 +25,53 @@ export class EmailDraftsController {
   async findAll(
     @Query('status') status?: string,
     @Query('search') search?: string,
-    @Headers('x-organization-id') orgId?: string
+    @CurrentOrg() orgId?: string,
   ) {
     return this.emailDraftsService.findAll(orgId, status, search);
   }
 
   @Get(':id')
-  async findOne(@Param('id') id: string, @Headers('x-organization-id') orgId?: string) {
+  async findOne(@Param('id') id: string, @CurrentOrg() orgId: string) {
     return this.emailDraftsService.findOne(id, orgId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Patch(':id')
   async update(
     @Param('id') id: string,
     @Body() dto: UpdateStudioDraftDto,
-    @Headers('x-organization-id') orgId?: string
+    @CurrentOrg() orgId: string,
   ) {
     return this.emailDraftsService.update(id, dto, orgId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post(':id/approve')
-  async approve(@Param('id') id: string, @Headers('x-organization-id') orgId?: string) {
+  async approve(@Param('id') id: string, @CurrentOrg() orgId: string) {
     return this.emailDraftsService.approve(id, orgId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post(':id/reject')
-  async reject(@Param('id') id: string, @Headers('x-organization-id') orgId?: string) {
+  async reject(@Param('id') id: string, @CurrentOrg() orgId: string) {
     return this.emailDraftsService.reject(id, orgId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post(':id/regenerate')
   async regenerate(
     @Param('id') id: string,
     @Body() dto: RegenerateDraftDto,
-    @Headers('x-organization-id') orgId?: string
+    @CurrentOrg() orgId: string,
   ) {
     return this.emailDraftsService.regenerateWithAi(id, dto, orgId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post('send-test')
   async sendTest(
     @Body() dto: SendTestEmailDto,
-    @Headers('x-organization-id') orgId?: string
+    @CurrentOrg() orgId: string,
   ) {
     return this.emailDraftsService.sendTestEmail(dto, orgId);
   }

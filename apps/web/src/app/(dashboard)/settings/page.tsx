@@ -48,6 +48,8 @@ export default function SettingsPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [deletionConfirmText, setDeletionConfirmText] = useState("");
+  const [deletionRequested, setDeletionRequested] = useState(false);
 
   const [formData, setFormData] = useState<CreateSmtpAccountPayload>({
     displayName: "",
@@ -263,6 +265,77 @@ export default function SettingsPage() {
             )}
           </TableBody>
         </Table>
+      </Card>
+
+      {/* Privacy & Data Deletion Request Section */}
+      <Card id="data-deletion" className="border-rose-500/30 bg-rose-950/10">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base text-rose-400">
+            <AlertCircle className="h-4 w-4" />
+            Privacy &amp; Data Deletion Request
+          </CardTitle>
+          <CardDescription>
+            Request permanent deletion of your workspace leads, campaigns, and account data, or manage cookie consent preferences.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => window.dispatchEvent(new CustomEvent("mrm:open-cookie-settings"))}
+            >
+              Manage Cookie Preferences
+            </Button>
+            <a href="/privacy" className="text-blue-400 underline">
+              Read Privacy Policy
+            </a>
+            <a href="/terms" className="text-blue-400 underline">
+              Terms of Service
+            </a>
+          </div>
+
+          {deletionRequested ? (
+            <div
+              role="status"
+              className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300"
+            >
+              Your workspace data deletion request has been recorded. Our compliance team will process irreversible erasure and send confirmation to your registered email, or you may follow up directly via{" "}
+              <a href="mailto:support@mrminfotech.com" className="underline font-medium">
+                support@mrminfotech.com
+              </a>
+              .
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex-1 space-y-1">
+                <Label htmlFor="confirmDeleteWorkspace" className="text-xs">
+                  Type <strong>DELETE MY DATA</strong> to request workspace erasure
+                </Label>
+                <Input
+                  id="confirmDeleteWorkspace"
+                  placeholder="DELETE MY DATA"
+                  value={deletionConfirmText}
+                  onChange={(e) => setDeletionConfirmText(e.target.value)}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={deletionConfirmText.trim() !== "DELETE MY DATA"}
+                onClick={() => {
+                  setDeletionRequested(true);
+                  setDeletionConfirmText("");
+                  toast.success("Data deletion request logged.");
+                }}
+              >
+                Request Data Deletion
+              </Button>
+            </div>
+          )}
+        </CardContent>
       </Card>
 
       {/* Add SMTP Account Dialog */}

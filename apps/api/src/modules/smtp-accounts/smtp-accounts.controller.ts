@@ -5,40 +5,46 @@ import {
   Delete,
   Param,
   Body,
-  Headers,
 } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
 import { SmtpAccountsService } from './smtp-accounts.service';
 import { CreateSmtpAccountDto } from './dto/create-smtp-account.dto';
+import { CurrentAuth, CurrentOrg } from '../../common/decorators/tenant.decorator';
+import type { AuthContext } from '../../common/decorators/tenant.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 
 @Controller('smtp-accounts')
 export class SmtpAccountsController {
   constructor(private readonly smtpAccountsService: SmtpAccountsService) {}
 
   @Get()
-  findAll(@Headers('x-organization-id') orgId?: string) {
+  findAll(@CurrentOrg() orgId: string) {
     return this.smtpAccountsService.findAll(orgId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
   @Post()
   create(
     @Body() dto: CreateSmtpAccountDto,
-    @Headers('x-organization-id') orgId?: string,
+    @CurrentAuth() auth: AuthContext,
   ) {
-    return this.smtpAccountsService.create(dto, orgId);
+    return this.smtpAccountsService.create(dto, auth.organizationId, auth.userId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
   @Delete(':id')
   remove(
     @Param('id') id: string,
-    @Headers('x-organization-id') orgId?: string,
+    @CurrentAuth() auth: AuthContext,
   ) {
-    return this.smtpAccountsService.remove(id, orgId);
+    return this.smtpAccountsService.remove(id, auth.organizationId, auth.userId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
   @Post(':id/test')
   testConnection(
     @Param('id') id: string,
-    @Headers('x-organization-id') orgId?: string,
+    @CurrentOrg() orgId: string,
   ) {
     return this.smtpAccountsService.testConnection(id, orgId);
   }

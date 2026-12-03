@@ -1,13 +1,14 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { WebsiteAuditService } from '../website-audit/website-audit.service';
+import { getWorkerHeaders, getWorkerUrl } from '../../common/utils/worker-client.util';
 import axios from 'axios';
 import * as crypto from 'crypto';
 
 @Injectable()
 export class AiAnalysisService {
   private readonly logger = new Logger(AiAnalysisService.name);
-  private readonly workerUrl = process.env.WORKER_URL || 'http://localhost:8001';
+  private readonly workerUrl = getWorkerUrl();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -81,8 +82,10 @@ export class AiAnalysisService {
   }
 
   async analyzeLead(leadId: string, forceFresh: boolean = false, orgId?: string) {
-    const lead = await this.prisma.lead.findUnique({
-      where: { id: leadId },
+    const lead = await this.prisma.lead.findFirst({
+      where: orgId
+        ? { id: leadId, organizationId: orgId, deletedAt: null }
+        : { id: leadId, deletedAt: null },
       include: {
         aiAnalyses: {
           orderBy: { createdAt: 'desc' },
@@ -145,7 +148,7 @@ export class AiAnalysisService {
           business_category: lead.businessCategory || undefined,
           website_summary: audit?.summary || undefined,
         },
-        { timeout: 15000 }
+        { timeout: 15000, headers: getWorkerHeaders() }
       );
       if (resp.data) {
         analysisResult = resp.data;

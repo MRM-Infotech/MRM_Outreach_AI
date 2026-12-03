@@ -30,6 +30,7 @@ enum MessageStatus {
   BOUNCED
   COMPLAINED
   REJECTED
+  SUPPRESSED
   FAILED
 }
 
@@ -48,6 +49,7 @@ enum SuppressionReason {
   UNSUBSCRIBED
   HARD_BOUNCE
   COMPLAINT
+  SES_COMPLAINT
   MANUAL
   INVALID_EMAIL
 }

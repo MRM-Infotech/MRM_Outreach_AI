@@ -6,13 +6,29 @@ import {
   Param,
   Body,
   Query,
-  Headers,
   Res,
   HttpStatus,
 } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
+import type { Response } from 'express';
 import { SuppressionsService } from './suppressions.service';
 import { CreateSuppressionDto, BulkSuppressionDto } from './dto/suppression.dto';
-import type { Response } from 'express';
+import {
+  CurrentAuth,
+  CurrentOrg,
+} from '../../common/decorators/tenant.decorator';
+import type { AuthContext } from '../../common/decorators/tenant.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { Public } from '../../common/decorators/public.decorator';
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 @Controller('suppressions')
 export class SuppressionsController {
@@ -22,40 +38,45 @@ export class SuppressionsController {
   async findAll(
     @Query('search') search?: string,
     @Query('reason') reason?: string,
-    @Headers('x-organization-id') orgId?: string
+    @CurrentOrg() orgId?: string,
   ) {
     return this.suppressionsService.findAll(orgId, search, reason);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post()
   async create(
     @Body() dto: CreateSuppressionDto,
-    @Headers('x-organization-id') orgId?: string
+    @CurrentAuth() auth: AuthContext,
   ) {
-    return this.suppressionsService.create(dto, orgId);
+    return this.suppressionsService.create(dto, auth.organizationId, auth.userId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post('bulk')
   async bulkCreate(
     @Body() dto: BulkSuppressionDto,
-    @Headers('x-organization-id') orgId?: string
+    @CurrentAuth() auth: AuthContext,
   ) {
-    return this.suppressionsService.bulkCreate(dto, orgId);
+    return this.suppressionsService.bulkCreate(dto, auth.organizationId, auth.userId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Delete(':id')
-  async remove(@Param('id') id: string, @Headers('x-organization-id') orgId?: string) {
-    return this.suppressionsService.remove(id, orgId);
+  async remove(@Param('id') id: string, @CurrentAuth() auth: AuthContext) {
+    return this.suppressionsService.remove(id, auth.organizationId, auth.userId);
   }
 
+  @Public()
   @Get('unsubscribe')
   async handleUnsubscribe(
     @Query('email') email: string,
     @Query('orgId') orgId: string,
-    @Res() res: Response
+    @Res() res: Response,
   ) {
     await this.suppressionsService.handlePublicUnsubscribe(email, orgId);
 
+    const safeEmail = escapeHtml(email || 'address');
     const html = `
       <!DOCTYPE html>
       <html>
@@ -72,9 +93,9 @@ export class SuppressionsController {
         </head>
         <body>
           <div class="card">
-            <div style="font-size: 40px; margin-bottom: 16px;">✉️</div>
+            <div style="font-size: 40px; margin-bottom: 16px;">&#9993;&#65039;</div>
             <h2>Unsubscribed Successfully</h2>
-            <p>Your email (<strong>${email || 'address'}</strong>) has been added to our suppression list. You will not receive any further automated emails from our team.</p>
+            <p>Your email (<strong>${safeEmail}</strong>) has been added to our suppression list. You will not receive any further automated emails from our team.</p>
             <div class="badge">CAN-SPAM Compliant</div>
           </div>
         </body>

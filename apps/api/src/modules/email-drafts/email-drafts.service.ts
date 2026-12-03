@@ -3,13 +3,14 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { UpdateStudioDraftDto, SendTestEmailDto, RegenerateDraftDto } from './dto/email-draft.dto';
 import { decryptPassword } from '../../common/utils/crypto.util';
 import { renderEmailTemplate } from '../../common/utils/email-renderer.util';
+import { getWorkerHeaders, getWorkerUrl } from '../../common/utils/worker-client.util';
 import axios from 'axios';
 import * as nodemailer from 'nodemailer';
 
 @Injectable()
 export class EmailDraftsService {
   private readonly logger = new Logger(EmailDraftsService.name);
-  private readonly workerUrl = process.env.WORKER_URL || 'http://localhost:8001';
+  private readonly workerUrl = getWorkerUrl();
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -170,6 +171,7 @@ export class EmailDraftsService {
     try {
       const res = await axios.post(`${this.workerUrl}/ai/generate-email`, payload, {
         timeout: 15000,
+        headers: getWorkerHeaders(),
       });
       if (res.data) {
         subject = res.data.subject || subject;
@@ -225,7 +227,9 @@ export class EmailDraftsService {
     let renderedBody = dto.body;
 
     if (dto.leadId) {
-      const lead = await this.prisma.lead.findUnique({ where: { id: dto.leadId } });
+      const lead = await this.prisma.lead.findFirst({
+        where: { id: dto.leadId, organizationId, deletedAt: null },
+      });
       if (lead) {
         const leadVars: Record<string, string | null | undefined> = {
           businessName: lead.businessName,

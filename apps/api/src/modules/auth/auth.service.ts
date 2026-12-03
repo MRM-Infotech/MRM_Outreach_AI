@@ -1,14 +1,46 @@
-import { Injectable, ConflictException, UnauthorizedException } from '@nestjs/common';
+import {
+  Injectable,
+  ConflictException,
+  UnauthorizedException,
+  ForbiddenException,
+  InternalServerErrorException,
+} from '@nestjs/common';
+import * as crypto from 'crypto';
+import * as jwt from 'jsonwebtoken';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RegisterDto, LoginDto } from './dto/auth.dto';
 import { hashPassword, verifyPassword } from '../../common/utils/password.util';
-import * as jwt from 'jsonwebtoken';
 
 @Injectable()
 export class AuthService {
-  private readonly jwtSecret = process.env.JWT_SECRET || 'mrm-outreach-dev-secret-change-in-prod-32chars';
-
   constructor(private readonly prisma: PrismaService) {}
+
+  private getJwtSecret(): string {
+    const secret = process.env.JWT_SECRET;
+    if (!secret || secret.length < 32) {
+      throw new InternalServerErrorException('Server auth configuration error');
+    }
+    return secret;
+  }
+
+  private signAccessToken(userId: string, email: string, organizationId: string): string {
+    const secret = this.getJwtSecret();
+    return jwt.sign(
+      {
+        sub: userId,
+        email,
+        organizationId,
+        workspaceId: organizationId,
+      },
+      secret,
+      {
+        algorithm: 'HS256',
+        issuer: 'mrm-outreach-ai',
+        audience: 'mrm-outreach-web',
+        expiresIn: '7d',
+      },
+    );
+  }
 
   async register(dto: RegisterDto) {
     const email = dto.email.trim().toLowerCase();
@@ -22,42 +54,39 @@ export class AuthService {
     }
 
     const orgName = dto.organizationName?.trim() || `${dto.name.trim()}'s Workspace`;
-    const randomSuffix = Math.random().toString(36).substring(2, 6);
+    const randomSuffix = crypto.randomBytes(3).toString('hex');
     const slugBase = orgName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     const slug = `${slugBase || 'org'}-${randomSuffix}`;
-
-    const organization = await this.prisma.organization.create({
-      data: {
-        name: orgName,
-        slug,
-      },
-    });
-
     const passwordHash = hashPassword(dto.password);
 
-    const user = await this.prisma.user.create({
-      data: {
-        name: dto.name.trim(),
-        email,
-        passwordHash,
-        memberships: {
-          create: {
-            organizationId: organization.id,
-            role: 'OWNER',
+    const { organization, user } = await this.prisma.$transaction(async (tx) => {
+      const createdOrg = await tx.organization.create({
+        data: {
+          name: orgName,
+          slug,
+        },
+      });
+
+      await tx.$executeRaw`SELECT set_config('app.current_workspace_id', ${createdOrg.id}, true)`;
+
+      const createdUser = await tx.user.create({
+        data: {
+          name: dto.name.trim(),
+          email,
+          passwordHash,
+          memberships: {
+            create: {
+              organizationId: createdOrg.id,
+              role: 'OWNER',
+            },
           },
         },
-      },
+      });
+
+      return { organization: createdOrg, user: createdUser };
     });
 
-    const accessToken = jwt.sign(
-      {
-        sub: user.id,
-        email: user.email,
-        organizationId: organization.id,
-      },
-      this.jwtSecret,
-      { expiresIn: '7d' }
-    );
+    const accessToken = this.signAccessToken(user.id, user.email, organization.id);
 
     return {
       accessToken,
@@ -77,50 +106,63 @@ export class AuthService {
   async login(dto: LoginDto) {
     const email = dto.email.trim().toLowerCase();
 
-    const user = await this.prisma.user.findUnique({
+    const userRecord = await this.prisma.user.findUnique({
       where: { email },
-      include: {
-        memberships: {
-          include: {
-            organization: true,
-          },
-        },
-      },
     });
 
-    const isValidPassword = user
-      ? verifyPassword(dto.password, user.passwordHash)
+    const isValidPassword = userRecord
+      ? verifyPassword(dto.password, userRecord.passwordHash)
       : verifyPassword(dto.password, '00:00');
 
-    if (!user || !isValidPassword) {
+    if (!userRecord || !isValidPassword) {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    let organization = user.memberships[0]?.organization;
-    if (!organization) {
-      organization = await this.prisma.organization.create({
-        data: {
-          name: `${user.name}'s Organization`,
-          slug: `${user.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Math.random().toString(36).substring(2, 6)}`,
+    if (!userRecord.isActive) {
+      throw new ForbiddenException('Workspace access denied');
+    }
+
+    const user = await this.prisma.withUser(userRecord.id, (tx) =>
+      tx.user.findUniqueOrThrow({
+        where: { id: userRecord.id },
+        include: {
           memberships: {
-            create: {
-              userId: user.id,
-              role: 'OWNER',
+            include: {
+              organization: true,
             },
           },
         },
+      }),
+    );
+
+    let organization = user.memberships.find((m) => m.organization.isActive)?.organization;
+    if (!organization && user.memberships.length > 0) {
+      throw new ForbiddenException('Workspace access denied');
+    }
+
+    if (!organization) {
+      const randomSuffix = crypto.randomBytes(3).toString('hex');
+      const slugBase = user.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+      organization = await this.prisma.$transaction(async (tx) => {
+        const createdOrg = await tx.organization.create({
+          data: {
+            name: `${user.name}'s Organization`,
+            slug: `${slugBase || 'org'}-${randomSuffix}`,
+          },
+        });
+        await tx.$executeRaw`SELECT set_config('app.current_workspace_id', ${createdOrg.id}, true)`;
+        await tx.membership.create({
+          data: {
+            organizationId: createdOrg.id,
+            userId: user.id,
+            role: 'OWNER',
+          },
+        });
+        return createdOrg;
       });
     }
 
-    const accessToken = jwt.sign(
-      {
-        sub: user.id,
-        email: user.email,
-        organizationId: organization.id,
-      },
-      this.jwtSecret,
-      { expiresIn: '7d' }
-    );
+    const accessToken = this.signAccessToken(user.id, user.email, organization.id);
 
     return {
       accessToken,
@@ -138,18 +180,20 @@ export class AuthService {
   }
 
   async getProfile(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      include: {
-        memberships: {
-          include: {
-            organization: true,
+    const user = await this.prisma.withUser(userId, (tx) =>
+      tx.user.findUnique({
+        where: { id: userId },
+        include: {
+          memberships: {
+            include: {
+              organization: true,
+            },
           },
         },
-      },
-    });
+      }),
+    );
 
-    if (!user) {
+    if (!user || !user.isActive) {
       throw new UnauthorizedException('User not found');
     }
 

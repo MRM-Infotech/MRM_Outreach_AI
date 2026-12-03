@@ -2,24 +2,10 @@ import axios from 'axios';
 
 export const apiClient = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api',
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
-});
-
-apiClient.interceptors.request.use((config) => {
-  if (typeof window !== 'undefined') {
-    const token = localStorage.getItem('mrm_token');
-    if (token) {
-      config.headers['Authorization'] = `Bearer ${token}`;
-    }
-
-    const orgId = localStorage.getItem('mrm_org_id');
-    if (orgId) {
-      config.headers['x-organization-id'] = orgId;
-    }
-  }
-  return config;
 });
 
 apiClient.interceptors.response.use(
@@ -29,7 +15,19 @@ apiClient.interceptors.response.use(
       window.dispatchEvent(new CustomEvent('mrm:session-expired'));
     }
     return Promise.reject(error);
-  }
+  },
 );
+
+export function getSafeApiErrorMessage(err: unknown, fallback: string): string {
+  const anyErr = err as any;
+  const raw = anyErr?.response?.data?.error?.message ?? anyErr?.response?.data?.message ?? anyErr?.response?.data?.error;
+  if (typeof raw === 'string' && raw.trim() && raw.length < 200) {
+    return raw;
+  }
+  if (Array.isArray(raw) && typeof raw[0] === 'string') {
+    return raw[0];
+  }
+  return fallback;
+}
 
 export default apiClient;

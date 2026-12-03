@@ -443,10 +443,13 @@ export function EmailStudioWorkspace() {
                       <span className="text-neutral-400 block text-[10px]">Subject:</span>
                       <p className="font-bold text-neutral-900">{subject || '(Empty Subject)'}</p>
                     </div>
-                    <div
-                      className="text-xs leading-relaxed space-y-2 text-neutral-800 preview-html"
-                      dangerouslySetInnerHTML={{ __html: body || '<p>No content</p>' }}
-                    />
+                    <div className="text-xs leading-relaxed space-y-2 text-neutral-800 whitespace-pre-wrap">
+                      {(body || 'No content')
+                        .split(/\n\s*\n/)
+                        .map((paragraph, idx) => (
+                          <p key={idx}>{paragraph}</p>
+                        ))}
+                    </div>
                   </div>
                 </div>
               </div>

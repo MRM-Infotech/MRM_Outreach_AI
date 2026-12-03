@@ -1,7 +1,17 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { SESClient, SendEmailCommand, GetSendQuotaCommand } from '@aws-sdk/client-ses';
+import {
+  SESClient,
+  SendEmailCommand,
+  SendRawEmailCommand,
+  GetSendQuotaCommand,
+} from '@aws-sdk/client-ses';
+import * as crypto from 'crypto';
 import { IEmailProvider, SendEmailParams, SendEmailResult } from './email-provider.interface';
+
+function sanitizeHeaderValue(value: string): string {
+  return value.replace(/[\r\n]+/g, ' ').trim();
+}
 
 @Injectable()
 export class SesProvider implements IEmailProvider {
@@ -27,7 +37,7 @@ export class SesProvider implements IEmailProvider {
       this.logger.log(`Amazon SES client initialized for region: ${this.awsRegion}`);
     } else {
       this.isEnabled = false;
-      this.logger.warn('Amazon SES credentials not fully configured (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY missing). Running in fallback/simulation mode.');
+      this.logger.warn('Amazon SES credentials not configured. Running in simulated provider mode.');
     }
   }
 
@@ -35,7 +45,12 @@ export class SesProvider implements IEmailProvider {
     return this.isEnabled && this.sesClient !== null;
   }
 
-  async verifyConnection(): Promise<{ connected: boolean; message: string; max24HourSend?: number; sentLast24Hours?: number }> {
+  async verifyConnection(): Promise<{
+    connected: boolean;
+    message: string;
+    max24HourSend?: number;
+    sentLast24Hours?: number;
+  }> {
     if (!this.sesClient) {
       return {
         connected: false,
@@ -52,20 +67,66 @@ export class SesProvider implements IEmailProvider {
         sentLast24Hours: response.SentLast24Hours,
       };
     } catch (error: any) {
-      this.logger.error(`Amazon SES verification failed: ${error.message}`);
+      this.logger.error(`Amazon SES verification failed: ${error?.name || 'Error'}`);
       return {
         connected: false,
-        message: `Amazon SES verification error: ${error.message}`,
+        message: 'Amazon SES verification failed.',
       };
     }
   }
 
+  private buildRawMimeMessage(fromHeader: string, params: SendEmailParams): string {
+    const boundary = `----=_Part_${crypto.randomBytes(12).toString('hex')}`;
+    const lines: string[] = [
+      `From: ${sanitizeHeaderValue(fromHeader)}`,
+      `To: ${sanitizeHeaderValue(params.to)}`,
+      ...(params.replyTo ? [`Reply-To: ${sanitizeHeaderValue(params.replyTo)}`] : []),
+      `Subject: =?UTF-8?B?${Buffer.from(params.subject, 'utf8').toString('base64')}?=`,
+      'MIME-Version: 1.0',
+    ];
+
+    if (params.headers) {
+      for (const [key, value] of Object.entries(params.headers)) {
+        lines.push(`${sanitizeHeaderValue(key)}: ${sanitizeHeaderValue(value)}`);
+      }
+    }
+
+    lines.push(`Content-Type: multipart/alternative; boundary="${boundary}"`, '');
+
+    if (params.text) {
+      lines.push(
+        `--${boundary}`,
+        'Content-Type: text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding: base64',
+        '',
+        Buffer.from(params.text, 'utf8').toString('base64'),
+        '',
+      );
+    }
+
+    lines.push(
+      `--${boundary}`,
+      'Content-Type: text/html; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      Buffer.from(params.html, 'utf8').toString('base64'),
+      '',
+      `--${boundary}--`,
+    );
+
+    return lines.join('\r\n');
+  }
+
   async sendEmail(params: SendEmailParams): Promise<SendEmailResult> {
-    const fromAddress = params.from || this.configService.get<string>('AWS_SES_FROM_EMAIL', 'noreply@mrmoutreach.ai');
+    const fromAddress =
+      params.from || this.configService.get<string>('AWS_SES_FROM_EMAIL', 'noreply@mrmoutreach.ai');
+    const fromHeader = params.fromName
+      ? `"${sanitizeHeaderValue(params.fromName)}" <${sanitizeHeaderValue(fromAddress)}>`
+      : sanitizeHeaderValue(fromAddress);
 
     if (!this.sesClient) {
-      this.logger.log(`[SIMULATED SES] Dispatching email to ${params.to} from ${fromAddress}`);
-      const messageId = `ses-sim-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+      this.logger.log(`[SIMULATED SES] Dispatching email via simulated SES`);
+      const messageId = `ses-sim-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
       return {
         messageId,
         success: true,
@@ -74,11 +135,29 @@ export class SesProvider implements IEmailProvider {
     }
 
     try {
+      if (params.headers && Object.keys(params.headers).length > 0) {
+        const rawMessage = this.buildRawMimeMessage(fromHeader, params);
+        const rawCommand = new SendRawEmailCommand({
+          Source: fromAddress,
+          Destinations: [params.to],
+          RawMessage: {
+            Data: Buffer.from(rawMessage, 'utf8'),
+          },
+        });
+        const response = await this.sesClient.send(rawCommand);
+        return {
+          messageId: response.MessageId || `ses-${Date.now()}`,
+          success: true,
+          provider: 'SES',
+        };
+      }
+
       const command = new SendEmailCommand({
-        Source: fromAddress,
+        Source: fromHeader,
         Destination: {
           ToAddresses: [params.to],
         },
+        ...(params.replyTo ? { ReplyToAddresses: [params.replyTo] } : {}),
         Message: {
           Subject: {
             Data: params.subject,
@@ -102,20 +181,18 @@ export class SesProvider implements IEmailProvider {
       });
 
       const response = await this.sesClient.send(command);
-      this.logger.log(`Email successfully dispatched via Amazon SES. MessageId: ${response.MessageId}`);
-
       return {
         messageId: response.MessageId || `ses-${Date.now()}`,
         success: true,
         provider: 'SES',
       };
     } catch (error: any) {
-      this.logger.error(`Failed to send email via Amazon SES to ${params.to}: ${error.message}`, error.stack);
+      this.logger.error(`Failed to send email via Amazon SES: ${error?.name || 'Error'}`);
       return {
         messageId: '',
         success: false,
         provider: 'SES',
-        error: error.message,
+        error: 'SES delivery failed',
       };
     }
   }

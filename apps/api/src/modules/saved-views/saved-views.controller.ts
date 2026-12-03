@@ -7,43 +7,41 @@ import {
   Body,
   Param,
   Query,
-  Req,
-  UseGuards,
 } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
 import { SavedViewsService } from './saved-views.service';
 import { CreateSavedViewDto, UpdateSavedViewDto } from './dto/saved-view.dto';
-import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { CurrentOrg } from '../../common/decorators/tenant.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 
 @Controller('saved-views')
-@UseGuards(JwtAuthGuard)
 export class SavedViewsController {
   constructor(private readonly service: SavedViewsService) {}
 
   @Get()
-  async findAll(@Req() req: any, @Query('entityType') entityType?: string) {
-    const orgId = req.user?.organizationId;
+  async findAll(@CurrentOrg() orgId: string, @Query('entityType') entityType?: string) {
     return this.service.findAll(orgId, entityType || 'LEAD');
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post()
-  async create(@Req() req: any, @Body() dto: CreateSavedViewDto) {
-    const orgId = req.user?.organizationId;
+  async create(@CurrentOrg() orgId: string, @Body() dto: CreateSavedViewDto) {
     return this.service.create(orgId, dto);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Patch(':id')
   async update(
-    @Req() req: any,
+    @CurrentOrg() orgId: string,
     @Param('id') id: string,
     @Body() dto: UpdateSavedViewDto,
   ) {
-    const orgId = req.user?.organizationId;
     return this.service.update(id, orgId, dto);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Delete(':id')
-  async delete(@Req() req: any, @Param('id') id: string) {
-    const orgId = req.user?.organizationId;
+  async delete(@CurrentOrg() orgId: string, @Param('id') id: string) {
     return this.service.delete(id, orgId);
   }
 }

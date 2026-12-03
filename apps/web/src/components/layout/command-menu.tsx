@@ -97,8 +97,8 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
       try {
         const res = await globalQuickSearch(query);
         setSearchResults(res);
-      } catch (err) {
-        console.error('Quick search error:', err);
+      } catch {
+        setSearchResults({ leads: [], campaigns: [] });
       } finally {
         setLoading(false);
       }

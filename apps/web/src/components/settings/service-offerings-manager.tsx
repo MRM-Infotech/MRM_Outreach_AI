@@ -47,8 +47,8 @@ export function ServiceOfferingsManager() {
       setLoading(true);
       const res = await getServiceOfferings();
       setServices(res);
-    } catch (err) {
-      console.error('Failed to load services:', err);
+    } catch {
+      setServices([]);
     } finally {
       setLoading(false);
     }
@@ -63,8 +63,8 @@ export function ServiceOfferingsManager() {
       setSeeding(true);
       await seedDefaultServices();
       await loadServices();
-    } catch (err) {
-      console.error('Failed to seed defaults:', err);
+    } catch {
+      // Handled silently; UI keeps current list
     } finally {
       setSeeding(false);
     }
@@ -96,8 +96,8 @@ export function ServiceOfferingsManager() {
       });
       setPainPointsText('');
       await loadServices();
-    } catch (err) {
-      console.error('Failed to create service:', err);
+    } catch {
+      // Form stays open on validation/request failure
     }
   };
 
@@ -106,8 +106,8 @@ export function ServiceOfferingsManager() {
     try {
       await deleteServiceOffering(id);
       setServices((prev) => prev.filter((s) => s.id !== id));
-    } catch (err) {
-      console.error('Failed to delete service:', err);
+    } catch {
+      // Keep item if delete fails
     }
   };
 

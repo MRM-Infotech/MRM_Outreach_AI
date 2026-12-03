@@ -1,4 +1,11 @@
-import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import {
+  ExceptionFilter,
+  Catch,
+  ArgumentsHost,
+  HttpException,
+  HttpStatus,
+  Logger,
+} from '@nestjs/common';
 import { Response, Request } from 'express';
 
 @Catch()
@@ -15,18 +22,28 @@ export class AllExceptionsFilter implements ExceptionFilter {
         ? exception.getStatus()
         : HttpStatus.INTERNAL_SERVER_ERROR;
 
-    const message =
-      exception instanceof HttpException
-        ? exception.getResponse()
-        : 'Internal server error';
+    const isServerError = status >= 500;
 
-    this.logger.error(`HTTP Status: ${status} Error Message: ${JSON.stringify(message)}`);
+    // Never leak stack traces, internal errors, or SQL details to clients on 5xx
+    const clientError = isServerError
+      ? 'Internal server error'
+      : exception instanceof HttpException
+        ? exception.getResponse()
+        : 'Request failed';
+
+    const errorName = exception instanceof Error ? exception.name : 'UnknownError';
+    const safeSummary =
+      exception instanceof HttpException && !isServerError
+        ? JSON.stringify(clientError)
+        : errorName;
+
+    this.logger.error(`[API_ERROR] ${request.method} ${request.url} -> ${status} (${safeSummary})`);
 
     response.status(status).json({
       statusCode: status,
       timestamp: new Date().toISOString(),
       path: request.url,
-      error: message,
+      error: clientError,
     });
   }
 }

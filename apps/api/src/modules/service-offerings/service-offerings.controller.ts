@@ -1,4 +1,4 @@
-﻿import {
+import {
   Controller,
   Get,
   Post,
@@ -6,52 +6,50 @@
   Delete,
   Body,
   Param,
-  Req,
-  UseGuards,
 } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
 import { ServiceOfferingsService } from './service-offerings.service';
 import {
   CreateServiceOfferingDto,
   UpdateServiceOfferingDto,
 } from './dto/service-offering.dto';
-import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { CurrentOrg } from '../../common/decorators/tenant.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 
 @Controller('service-offerings')
-@UseGuards(JwtAuthGuard)
 export class ServiceOfferingsController {
   constructor(private readonly service: ServiceOfferingsService) {}
 
   @Get()
-  async findAll(@Req() req: any) {
-    const orgId = req.user?.organizationId;
+  async findAll(@CurrentOrg() orgId: string) {
     return this.service.findAll(orgId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post('seed-defaults')
-  async seedDefaults(@Req() req: any) {
-    const orgId = req.user?.organizationId;
+  async seedDefaults(@CurrentOrg() orgId: string) {
     return this.service.seedDefaults(orgId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post()
-  async create(@Req() req: any, @Body() dto: CreateServiceOfferingDto) {
-    const orgId = req.user?.organizationId;
+  async create(@CurrentOrg() orgId: string, @Body() dto: CreateServiceOfferingDto) {
     return this.service.create(orgId, dto);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Patch(':id')
   async update(
-    @Req() req: any,
+    @CurrentOrg() orgId: string,
     @Param('id') id: string,
     @Body() dto: UpdateServiceOfferingDto,
   ) {
-    const orgId = req.user?.organizationId;
     return this.service.update(id, orgId, dto);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Delete(':id')
-  async delete(@Req() req: any, @Param('id') id: string) {
-    const orgId = req.user?.organizationId;
+  async delete(@CurrentOrg() orgId: string, @Param('id') id: string) {
     return this.service.delete(id, orgId);
   }
 }

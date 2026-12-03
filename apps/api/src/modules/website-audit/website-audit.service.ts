@@ -1,17 +1,20 @@
-﻿import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { getWorkerHeaders, getWorkerUrl } from '../../common/utils/worker-client.util';
 import axios from 'axios';
 
 @Injectable()
 export class WebsiteAuditService {
   private readonly logger = new Logger(WebsiteAuditService.name);
-  private readonly workerUrl = process.env.WORKER_URL || 'http://localhost:8001';
+  private readonly workerUrl = getWorkerUrl();
 
   constructor(private readonly prisma: PrismaService) { }
 
   async auditLead(leadId: string, orgId?: string) {
-    const lead = await this.prisma.lead.findUnique({
-      where: { id: leadId },
+    const lead = await this.prisma.lead.findFirst({
+      where: orgId
+        ? { id: leadId, organizationId: orgId, deletedAt: null }
+        : { id: leadId, deletedAt: null },
     });
 
     if (!lead) {
@@ -56,7 +59,7 @@ export class WebsiteAuditService {
           lead_id: lead.id,
           url: lead.website,
         },
-        { timeout: 15000 }
+        { timeout: 15000, headers: getWorkerHeaders() }
       );
       if (response.data) {
         auditData = response.data;
@@ -82,9 +85,9 @@ export class WebsiteAuditService {
     return audit;
   }
 
-  async getLatestAudit(leadId: string) {
+  async getLatestAudit(leadId: string, orgId?: string) {
     return this.prisma.websiteAudit.findFirst({
-      where: { leadId },
+      where: orgId ? { leadId, organizationId: orgId } : { leadId },
       orderBy: { createdAt: 'desc' },
     });
   }

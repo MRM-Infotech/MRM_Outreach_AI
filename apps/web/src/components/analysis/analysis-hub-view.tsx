@@ -40,8 +40,8 @@ export function AnalysisHubView() {
       setIsLoading(true);
       const res = await getAnalysisOverview();
       setData(res);
-    } catch (err) {
-      console.error('Failed to load analysis overview:', err);
+    } catch {
+      toast.error('Failed to load analysis overview');
     } finally {
       setIsLoading(false);
     }

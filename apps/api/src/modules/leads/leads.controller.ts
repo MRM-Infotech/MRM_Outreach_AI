@@ -7,21 +7,30 @@ import {
   Param,
   Delete,
   Query,
-  Headers,
   Res,
   UseInterceptors,
   UploadedFile,
   BadRequestException,
 } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
 import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { LeadsService } from './leads.service';
 import { CreateLeadDto } from './dto/create-lead.dto';
-import { UpdateLeadDto } from './dto/update-lead.dto';
 import { QueryLeadsDto } from './dto/query-leads.dto';
+import {
+  queryLeadsZodSchema,
+  updateLeadZodSchema,
+  type QueryLeadsZodDto,
+  type UpdateLeadZodDto,
+} from './dto/leads-zod.schema';
 import { CommitImportDto } from './dto/import-lead.dto';
 import { CreateLeadActivityDto, UpdateLeadStageDto } from './dto/lead-activity.dto';
 import { BulkUpdateStatusDto, BulkDeleteLeadsDto } from './dto/bulk-leads.dto';
+import { CurrentAuth, CurrentOrg } from '../../common/decorators/tenant.decorator';
+import type { AuthContext } from '../../common/decorators/tenant.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 
 @Controller('leads')
 export class LeadsController {
@@ -29,8 +38,8 @@ export class LeadsController {
 
   @Get()
   findAll(
-    @Query() query: QueryLeadsDto,
-    @Headers('x-organization-id') orgId?: string,
+    @Query(new ZodValidationPipe(queryLeadsZodSchema)) query: QueryLeadsZodDto,
+    @CurrentOrg() orgId: string,
   ) {
     return this.leadsService.findAll(query, orgId);
   }
@@ -38,19 +47,24 @@ export class LeadsController {
   // --- Static routes placed ABOVE :id to prevent Express route hijacking ---
 
   @Get('filters/options')
-  getFilterOptions(@Headers('x-organization-id') orgId?: string) {
+  getFilterOptions(@CurrentOrg() orgId: string) {
     return this.leadsService.getFilterOptions(orgId);
   }
 
   @Get('export')
   async exportCsv(
-    @Query() query: QueryLeadsDto,
+    @Query(new ZodValidationPipe(queryLeadsZodSchema)) query: QueryLeadsZodDto,
     @Query('leadIds') leadIdsStr?: string,
-    @Headers('x-organization-id') orgId?: string,
+    @CurrentAuth() auth?: AuthContext,
     @Res() res?: Response,
   ) {
     const leadIds = leadIdsStr ? leadIdsStr.split(',').filter(Boolean) : undefined;
-    const csvData = await this.leadsService.exportCsv(query, leadIds, orgId);
+    const csvData = await this.leadsService.exportCsv(
+      query,
+      leadIds,
+      auth?.organizationId,
+      auth?.userId,
+    );
 
     if (res) {
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -60,57 +74,63 @@ export class LeadsController {
     return csvData;
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post('bulk/status')
   bulkUpdateStatus(
     @Body() dto: BulkUpdateStatusDto,
-    @Headers('x-organization-id') orgId?: string,
+    @CurrentAuth() auth: AuthContext,
   ) {
-    return this.leadsService.bulkUpdateStatus(dto, orgId);
+    return this.leadsService.bulkUpdateStatus(dto, auth.organizationId, auth.userId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
   @Post('bulk/delete')
   bulkRemove(
     @Body() dto: BulkDeleteLeadsDto,
-    @Headers('x-organization-id') orgId?: string,
+    @CurrentAuth() auth: AuthContext,
   ) {
-    return this.leadsService.bulkRemove(dto, orgId);
+    return this.leadsService.bulkRemove(dto, auth.organizationId, auth.userId);
   }
 
   @Get(':id')
   findOne(
     @Param('id') id: string,
-    @Headers('x-organization-id') orgId?: string,
+    @CurrentOrg() orgId: string,
   ) {
     return this.leadsService.findOne(id, orgId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post()
   create(
     @Body() createLeadDto: CreateLeadDto,
-    @Headers('x-organization-id') orgId?: string,
+    @CurrentOrg() orgId: string,
   ) {
     return this.leadsService.create(createLeadDto, orgId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Patch(':id')
   update(
     @Param('id') id: string,
-    @Body() updateLeadDto: UpdateLeadDto,
-    @Headers('x-organization-id') orgId?: string,
+    @Body(new ZodValidationPipe(updateLeadZodSchema)) updateLeadDto: UpdateLeadZodDto,
+    @CurrentOrg() orgId: string,
   ) {
     return this.leadsService.update(id, updateLeadDto, orgId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Delete(':id')
   remove(
     @Param('id') id: string,
-    @Headers('x-organization-id') orgId?: string,
+    @CurrentOrg() orgId: string,
   ) {
     return this.leadsService.remove(id, orgId);
   }
 
   // --- CSV Import Endpoints ---
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post('import/preview')
   @UseInterceptors(
     FileInterceptor('file', {
@@ -125,7 +145,7 @@ export class LeadsController {
   )
   previewCsvImport(
     @UploadedFile() file: { buffer: Buffer; originalname: string },
-    @Headers('x-organization-id') orgId?: string,
+    @CurrentOrg() orgId: string,
   ) {
     if (!file || !file.buffer) {
       throw new BadRequestException('Please upload a valid CSV file');
@@ -133,21 +153,23 @@ export class LeadsController {
     return this.leadsService.previewCsvImport(file.buffer, orgId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post('import/commit')
   commitCsvImport(
     @Body() dto: CommitImportDto,
-    @Headers('x-organization-id') orgId?: string,
+    @CurrentOrg() orgId: string,
   ) {
     return this.leadsService.commitCsvImport(dto, orgId);
   }
 
   // --- Kanban Stage Transitions & Timeline Activities ---
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Patch(':id/stage')
   updateStage(
     @Param('id') id: string,
     @Body() dto: UpdateLeadStageDto,
-    @Headers('x-organization-id') orgId?: string,
+    @CurrentOrg() orgId: string,
   ) {
     return this.leadsService.updateStage(id, dto, orgId);
   }
@@ -155,22 +177,27 @@ export class LeadsController {
   @Get(':id/activities')
   getActivities(
     @Param('id') id: string,
-    @Headers('x-organization-id') orgId?: string,
+    @CurrentOrg() orgId: string,
   ) {
     return this.leadsService.getActivities(id, orgId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post(':id/activities')
   createActivity(
     @Param('id') id: string,
     @Body() dto: CreateLeadActivityDto,
-    @Headers('x-organization-id') orgId?: string,
+    @CurrentOrg() orgId: string,
   ) {
     return this.leadsService.createActivity(id, dto, orgId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Patch('activities/:activityId/toggle')
-  toggleActivityComplete(@Param('activityId') activityId: string) {
-    return this.leadsService.toggleActivityComplete(activityId);
+  toggleActivityComplete(
+    @Param('activityId') activityId: string,
+    @CurrentOrg() orgId: string,
+  ) {
+    return this.leadsService.toggleActivityComplete(activityId, orgId);
   }
 }

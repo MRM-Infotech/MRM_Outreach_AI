@@ -46,8 +46,8 @@ export default function DashboardOverviewPage() {
         setIsLoading(true);
         const res = await getDashboardOverview();
         setData(res);
-      } catch (err) {
-        console.error('Failed to load dashboard data:', err);
+      } catch {
+        setData(null);
       } finally {
         setIsLoading(false);
       }

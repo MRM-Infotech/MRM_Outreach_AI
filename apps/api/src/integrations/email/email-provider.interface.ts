@@ -6,6 +6,7 @@ export interface SendEmailParams {
   subject: string;
   html: string;
   text?: string;
+  headers?: Record<string, string>;
   metadata?: Record<string, string>;
 }
 

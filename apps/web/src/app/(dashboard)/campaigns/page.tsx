@@ -62,6 +62,8 @@ export default function CampaignsPage() {
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [newCampaignName, setNewCampaignName] = useState("");
   const [selectedSmtpId, setSelectedSmtpId] = useState("");
+  const [dailyLimit, setDailyLimit] = useState<number>(50);
+  const [builderStep, setBuilderStep] = useState<1 | 2 | 3>(1);
   const [promptGuide, setPromptGuide] = useState("");
   const [isCreating, setIsCreating] = useState(false);
 
@@ -115,6 +117,7 @@ export default function CampaignsPage() {
 
   const handleCreateCampaign = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isCreating) return;
     if (!newCampaignName.trim()) {
       toast.error("Please enter a campaign name");
       return;
@@ -123,23 +126,31 @@ export default function CampaignsPage() {
       toast.error("Please select at least 1 lead");
       return;
     }
+    if (dailyLimit < 1 || dailyLimit > 500) {
+      toast.error("Daily cap must be between 1 and 500");
+      return;
+    }
 
     setIsCreating(true);
     try {
       const created = await createCampaign({
-        name: newCampaignName,
+        name: newCampaignName.trim(),
         smtpAccountId: selectedSmtpId || undefined,
-        aiPromptGuide: promptGuide || undefined,
+        aiPromptGuide: promptGuide.trim() || undefined,
+        dailyLimit,
         leadIds: selectedLeadIds,
       });
       toast.success("Campaign created with draft queue!");
       setIsNewOpen(false);
       setNewCampaignName("");
+      setPromptGuide("");
       setSelectedLeadIds([]);
+      setDailyLimit(50);
+      setBuilderStep(1);
       fetchCampaigns();
       handleSelectCampaign(created);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Failed to create campaign");
+    } catch {
+      toast.error("Failed to create campaign. Please check your inputs.");
     } finally {
       setIsCreating(false);
     }
@@ -395,111 +406,200 @@ export default function CampaignsPage() {
         </div>
       </div>
 
-      {/* New Campaign Dialog */}
-      <Dialog open={isNewOpen} onOpenChange={setIsNewOpen}>
+      {/* New Campaign Multi-Step Builder Dialog */}
+      <Dialog
+        open={isNewOpen}
+        onOpenChange={(open) => {
+          setIsNewOpen(open);
+          if (!open) setBuilderStep(1);
+        }}
+      >
         <DialogHeader>
-          <DialogTitle>Create Outreach Campaign</DialogTitle>
+          <DialogTitle>Create Outreach Campaign (Step {builderStep} of 3)</DialogTitle>
           <DialogDescription>
-            Select prospects, attach an encrypted sending account, and customize AI instructions.
+            {builderStep === 1 && "Step 1: Select target prospects for this campaign."}
+            {builderStep === 2 && "Step 2: Configure campaign name, daily sending cap, account, and AI guidance."}
+            {builderStep === 3 && "Step 3: Review campaign summary before creating drafts."}
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleCreateCampaign} className="space-y-4">
-          <div className="space-y-1">
-            <Label htmlFor="campName">Campaign Name *</Label>
-            <Input
-              id="campName"
-              required
-              placeholder="e.g. Q4 Real Estate Tech Upgrade"
-              value={newCampaignName}
-              onChange={(e) => setNewCampaignName(e.target.value)}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <Label htmlFor="smtpSelect">Sending Account (SMTP) *</Label>
-            <select
-              id="smtpSelect"
-              className="flex h-9 w-full rounded-md border border-zinc-200 bg-white px-3 py-1 text-sm shadow-xs dark:border-zinc-800 dark:bg-zinc-950"
-              value={selectedSmtpId}
-              onChange={(e) => setSelectedSmtpId(e.target.value)}
-            >
-              {smtpAccounts.map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.displayName} ({acc.fromEmail}) - Quota: {acc.usedToday}/{acc.dailyLimit}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <Label htmlFor="promptGuide">AI Copywriter Guidance (Optional)</Label>
-            <Textarea
-              id="promptGuide"
-              placeholder="e.g. Highlight our 30% reduction in lead response times. Keep tone friendly and professional."
-              value={promptGuide}
-              onChange={(e) => setPromptGuide(e.target.value)}
-            />
-          </div>
-
-          {/* Leads Multi-Selector */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <Label>Select Target Leads ({selectedLeadIds.length} chosen)</Label>
-              <button
-                type="button"
-                className="text-blue-600 hover:underline"
-                onClick={() =>
-                  setSelectedLeadIds(
-                    selectedLeadIds.length === leadsList.length ? [] : leadsList.map((l) => l.id)
-                  )
-                }
-              >
-                {selectedLeadIds.length === leadsList.length ? "Deselect All" : "Select All"}
-              </button>
-            </div>
-            <div className="border border-zinc-200 dark:border-zinc-800 rounded-lg max-h-40 overflow-y-auto p-2 space-y-1 text-xs">
-              {leadsList.map((lead) => (
-                <label
-                  key={lead.id}
-                  className="flex items-center gap-2 p-1.5 rounded hover:bg-zinc-50 dark:hover:bg-zinc-900 cursor-pointer"
+          {builderStep === 1 && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <Label>Select Target Leads ({selectedLeadIds.length} chosen)</Label>
+                <button
+                  type="button"
+                  className="text-blue-600 hover:underline"
+                  onClick={() =>
+                    setSelectedLeadIds(
+                      selectedLeadIds.length === leadsList.length ? [] : leadsList.map((l) => l.id)
+                    )
+                  }
                 >
-                  <input
-                    type="checkbox"
-                    checked={selectedLeadIds.includes(lead.id)}
-                    onChange={(e) => {
-                      if (e.target.checked) setSelectedLeadIds([...selectedLeadIds, lead.id]);
-                      else setSelectedLeadIds(selectedLeadIds.filter((id) => id !== lead.id));
-                    }}
-                    className="rounded text-blue-600"
-                  />
-                  <span className="font-medium text-zinc-800 dark:text-zinc-200">
-                    {lead.businessName}
-                  </span>
-                  <span className="text-zinc-400">({lead.businessEmail || "No Email"})</span>
-                </label>
-              ))}
+                  {selectedLeadIds.length === leadsList.length ? "Deselect All" : "Select All"}
+                </button>
+              </div>
+              <div className="border border-zinc-200 dark:border-zinc-800 rounded-lg max-h-56 overflow-y-auto p-2 space-y-1 text-xs">
+                {leadsList.length === 0 ? (
+                  <p className="py-6 text-center text-zinc-400">No leads available. Add or scrape leads first.</p>
+                ) : (
+                  leadsList.map((lead) => (
+                    <label
+                      key={lead.id}
+                      className="flex items-center gap-2 p-1.5 rounded hover:bg-zinc-50 dark:hover:bg-zinc-900 cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedLeadIds.includes(lead.id)}
+                        onChange={(e) => {
+                          if (e.target.checked) setSelectedLeadIds([...selectedLeadIds, lead.id]);
+                          else setSelectedLeadIds(selectedLeadIds.filter((id) => id !== lead.id));
+                        }}
+                        className="rounded text-blue-600"
+                      />
+                      <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                        {lead.businessName}
+                      </span>
+                      <span className="text-zinc-400 truncate">
+                        ({lead.businessEmail || "No Email"})
+                      </span>
+                    </label>
+                  ))
+                )}
+              </div>
             </div>
-          </div>
+          )}
+
+          {builderStep === 2 && (
+            <div className="space-y-4">
+              <div className="space-y-1">
+                <Label htmlFor="campName">Campaign Name *</Label>
+                <Input
+                  id="campName"
+                  required
+                  placeholder="e.g. Q4 Real Estate Tech Upgrade"
+                  value={newCampaignName}
+                  onChange={(e) => setNewCampaignName(e.target.value)}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label htmlFor="smtpSelect">Sending Account (SMTP / SES)</Label>
+                  <select
+                    id="smtpSelect"
+                    className="flex h-9 w-full rounded-md border border-zinc-200 bg-white px-3 py-1 text-sm shadow-xs dark:border-zinc-800 dark:bg-zinc-950"
+                    value={selectedSmtpId}
+                    onChange={(e) => setSelectedSmtpId(e.target.value)}
+                  >
+                    <option value="">Default SES / Select SMTP</option>
+                    {smtpAccounts.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.displayName} ({acc.fromEmail}) - {acc.usedToday}/{acc.dailyLimit}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="campDailyLimit">Daily Cap (1–500) *</Label>
+                  <Input
+                    id="campDailyLimit"
+                    type="number"
+                    min={1}
+                    max={500}
+                    required
+                    value={dailyLimit}
+                    onChange={(e) => setDailyLimit(Number(e.target.value))}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="promptGuide">AI Copywriter Guidance (Optional)</Label>
+                <Textarea
+                  id="promptGuide"
+                  placeholder="Highlight value proposition, tone, and call-to-action..."
+                  value={promptGuide}
+                  onChange={(e) => setPromptGuide(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+
+          {builderStep === 3 && (
+            <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 p-4 text-xs space-y-2">
+              <div className="flex justify-between">
+                <span className="text-zinc-500">Campaign Name</span>
+                <span className="font-semibold">{newCampaignName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-zinc-500">Target Prospects</span>
+                <span className="font-semibold">{selectedLeadIds.length} lead(s)</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-zinc-500">Daily Sending Cap</span>
+                <span className="font-semibold">{dailyLimit} / day</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-zinc-500">Compliance</span>
+                <span className="text-emerald-500 font-medium">
+                  Pre-send suppression + One-click Unsubscribe enabled
+                </span>
+              </div>
+            </div>
+          )}
 
           <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsNewOpen(false)}
-              disabled={isCreating}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={isCreating}>
-              {isCreating ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" /> Initializing...
-                </>
-              ) : (
-                "Create Campaign"
-              )}
-            </Button>
+            {builderStep > 1 ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setBuilderStep((s) => (s === 3 ? 2 : 1))}
+                disabled={isCreating}
+              >
+                Back
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsNewOpen(false)}
+                disabled={isCreating}
+              >
+                Cancel
+              </Button>
+            )}
+
+            {builderStep < 3 ? (
+              <Button
+                type="button"
+                onClick={() => {
+                  if (builderStep === 1 && selectedLeadIds.length === 0) {
+                    toast.error("Select at least 1 lead to continue");
+                    return;
+                  }
+                  if (builderStep === 2 && !newCampaignName.trim()) {
+                    toast.error("Enter a campaign name to continue");
+                    return;
+                  }
+                  setBuilderStep((s) => (s === 1 ? 2 : 3));
+                }}
+              >
+                Next Step
+              </Button>
+            ) : (
+              <Button type="submit" disabled={isCreating}>
+                {isCreating ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" /> Initializing...
+                  </>
+                ) : (
+                  "Create Campaign"
+                )}
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </Dialog>

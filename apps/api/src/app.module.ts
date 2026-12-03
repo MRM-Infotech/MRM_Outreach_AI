@@ -1,7 +1,11 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { PrismaModule } from './prisma/prisma.module';
+import { QueueModule } from './common/queues/queue.module';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { RolesGuard } from './common/guards/roles.guard';
 
 // Integrations
 import { GeminiProvider } from './integrations/ai/gemini.provider';
@@ -31,12 +35,15 @@ import { UsageModule } from './modules/usage/usage.module';
 import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { SavedViewsModule } from './modules/saved-views/saved-views.module';
+import { ScrapeJobsModule } from './modules/scrape-jobs/scrape-jobs.module';
+import { WebhooksModule } from './modules/webhooks/webhooks.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     ScheduleModule.forRoot(),
     PrismaModule,
+    QueueModule,
     AuthModule,
     OrganizationsModule,
     UsersModule,
@@ -60,8 +67,21 @@ import { SavedViewsModule } from './modules/saved-views/saved-views.module';
     AuditLogsModule,
     DashboardModule,
     SavedViewsModule,
+    ScrapeJobsModule,
+    WebhooksModule,
   ],
-  providers: [GeminiProvider, SesProvider],
+  providers: [
+    GeminiProvider,
+    SesProvider,
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
+    },
+  ],
   exports: [GeminiProvider, SesProvider],
 })
 export class AppModule {}

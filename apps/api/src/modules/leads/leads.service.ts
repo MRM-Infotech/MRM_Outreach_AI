@@ -5,7 +5,8 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { LeadStatus } from '@prisma/client';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { LeadStatus, Prisma } from '@prisma/client';
 import { CreateLeadDto } from './dto/create-lead.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 import { QueryLeadsDto } from './dto/query-leads.dto';
@@ -28,27 +29,22 @@ import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class LeadsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogs: AuditLogsService,
+  ) {}
 
   private async getOrCreateDefaultOrgId(orgId?: string): Promise<string> {
-    if (orgId) return orgId;
-
-    let org = await this.prisma.organization.findFirst();
-    if (!org) {
-      org = await this.prisma.organization.create({
-        data: {
-          name: 'MRM Default Organization',
-          slug: 'mrm-default-org',
-        },
-      });
+    if (!orgId) {
+      throw new BadRequestException('Organization context is required');
     }
-    return org.id;
+    return orgId;
   }
 
   async findAll(query: QueryLeadsDto, orgId?: string) {
     const organizationId = await this.getOrCreateDefaultOrgId(orgId);
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 20;
+    const page = Math.max(Number(query.page) || 1, 1);
+    const limit = Math.min(Math.max(Number(query.limit) || 20, 1), 100);
     const skip = (page - 1) * limit;
 
     const where: Prisma.LeadWhereInput = {
@@ -92,15 +88,17 @@ export class LeadsService {
       ];
     }
 
-    const [total, data] = await Promise.all([
-      this.prisma.lead.count({ where }),
-      this.prisma.lead.findMany({
-        where,
-        skip,
-        take: limit,
-        orderBy: { createdAt: 'desc' },
-      }),
-    ]);
+    const [total, data] = await this.prisma.withWorkspace(organizationId, (tx) =>
+      Promise.all([
+        tx.lead.count({ where }),
+        tx.lead.findMany({
+          where,
+          skip,
+          take: limit,
+          orderBy: { createdAt: 'desc' },
+        }),
+      ]),
+    );
 
     return {
       data,
@@ -172,43 +170,61 @@ export class LeadsService {
   }
 
   async update(id: string, dto: UpdateLeadDto, orgId?: string) {
-    await this.findOne(id, orgId);
     const organizationId = await this.getOrCreateDefaultOrgId(orgId);
 
-    const data: Prisma.LeadUpdateInput = { ...dto };
+    return this.prisma.withWorkspace(organizationId, async (tx) => {
+      const existingLead = await tx.lead.findFirst({
+        where: { id, organizationId, deletedAt: null },
+      });
 
-    if (dto.businessEmail !== undefined) {
-      const normalizedEmailVal = normalizeEmail(dto.businessEmail);
-      data.normalizedEmail = normalizedEmailVal;
+      if (!existingLead) {
+        throw new NotFoundException(`Lead with ID "${id}" not found`);
+      }
 
-      if (normalizedEmailVal) {
-        const existing = await this.prisma.lead.findFirst({
-          where: {
-            organizationId,
-            normalizedEmail: normalizedEmailVal,
-            id: { not: id },
-            deletedAt: null,
-          },
-        });
-        if (existing) {
-          throw new ConflictException(
-            `Another lead with email "${dto.businessEmail}" already exists.`,
-          );
+      const data: Prisma.LeadUpdateInput = { ...dto };
+
+      if (dto.businessEmail !== undefined) {
+        const cleanEmail = dto.businessEmail.trim();
+        data.businessEmail = cleanEmail || null;
+        const normalizedEmailVal = normalizeEmail(cleanEmail);
+        data.normalizedEmail = normalizedEmailVal;
+
+        if (normalizedEmailVal) {
+          const existing = await tx.lead.findFirst({
+            where: {
+              organizationId,
+              normalizedEmail: normalizedEmailVal,
+              id: { not: id },
+              deletedAt: null,
+            },
+          });
+          if (existing) {
+            throw new ConflictException(
+              `Another lead with email "${dto.businessEmail}" already exists.`,
+            );
+          }
         }
       }
-    }
 
-    if (dto.website !== undefined || dto.businessEmail !== undefined) {
-      data.normalizedDomain = normalizeDomain(dto.website, dto.businessEmail);
-    }
+      if (dto.website !== undefined) {
+        data.website = dto.website.trim() || null;
+      }
 
-    if (dto.businessName !== undefined) {
-      data.normalizedBusinessName = normalizeBusinessName(dto.businessName);
-    }
+      if (dto.website !== undefined || dto.businessEmail !== undefined) {
+        data.normalizedDomain = normalizeDomain(
+          dto.website ?? existingLead.website,
+          dto.businessEmail ?? existingLead.businessEmail,
+        );
+      }
 
-    return this.prisma.lead.update({
-      where: { id },
-      data,
+      if (dto.businessName !== undefined) {
+        data.normalizedBusinessName = normalizeBusinessName(dto.businessName);
+      }
+
+      return tx.lead.update({
+        where: { id },
+        data,
+      });
     });
   }
 
@@ -374,8 +390,8 @@ export class LeadsService {
 
         if (duplicateStrategy === DuplicateStrategy.UPDATE_EMPTY && item.existingLeadId) {
           try {
-            const existing = await this.prisma.lead.findUnique({
-              where: { id: item.existingLeadId },
+            const existing = await this.prisma.lead.findFirst({
+              where: { id: item.existingLeadId, organizationId, deletedAt: null },
             });
             if (existing) {
               const updates: Prisma.LeadUpdateInput = {};
@@ -503,9 +519,13 @@ export class LeadsService {
     });
   }
 
-  async toggleActivityComplete(activityId: string) {
-    const activity = await this.prisma.leadActivity.findUnique({
-      where: { id: activityId },
+  async toggleActivityComplete(activityId: string, orgId?: string) {
+    const organizationId = await this.getOrCreateDefaultOrgId(orgId);
+    const activity = await this.prisma.leadActivity.findFirst({
+      where: {
+        id: activityId,
+        lead: { organizationId, deletedAt: null },
+      },
     });
 
     if (!activity) {
@@ -537,7 +557,7 @@ export class LeadsService {
     return { categories, locations };
   }
 
-  async bulkUpdateStatus(dto: { leadIds: string[]; status: LeadStatus }, orgId?: string) {
+  async bulkUpdateStatus(dto: { leadIds: string[]; status: LeadStatus }, orgId?: string, userId?: string) {
     const organizationId = await this.getOrCreateDefaultOrgId(orgId);
     const { leadIds, status } = dto;
 
@@ -545,36 +565,56 @@ export class LeadsService {
       return { updatedCount: 0 };
     }
 
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const res = await tx.lead.updateMany({
+    const updated = await this.prisma.withWorkspace(organizationId, async (tx) => {
+      const ownedLeads = await tx.lead.findMany({
         where: {
           id: { in: leadIds },
+          organizationId,
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+
+      const ownedIds = ownedLeads.map((l) => l.id);
+      if (ownedIds.length === 0) {
+        return { count: 0 };
+      }
+
+      const res = await tx.lead.updateMany({
+        where: {
+          id: { in: ownedIds },
           organizationId,
           deletedAt: null,
         },
         data: { status },
       });
 
-      // Log bulk stage change activities
-      for (const id of leadIds) {
-        await tx.leadActivity.create({
-          data: {
-            leadId: id,
-            type: 'STAGE_CHANGE',
-            title: `Bulk updated to ${status}`,
-            content: `Stage updated to ${status} via bulk action bar.`,
-            metadata: { newStatus: status, bulk: true },
-          },
-        });
-      }
+      await tx.leadActivity.createMany({
+        data: ownedIds.map((id) => ({
+          leadId: id,
+          type: 'STAGE_CHANGE',
+          title: `Bulk updated to ${status}`,
+          content: `Stage updated to ${status} via bulk action bar.`,
+          metadata: { newStatus: status, bulk: true },
+        })),
+      });
 
       return res;
+    });
+
+    await this.auditLogs.record({
+      organizationId,
+      userId,
+      action: 'LEADS_BULK_STATUS_UPDATED',
+      entityType: 'Lead',
+      entityId: 'bulk',
+      metadata: { updatedCount: updated.count, status },
     });
 
     return { updatedCount: updated.count };
   }
 
-  async bulkRemove(dto: { leadIds: string[] }, orgId?: string) {
+  async bulkRemove(dto: { leadIds: string[] }, orgId?: string, userId?: string) {
     const organizationId = await this.getOrCreateDefaultOrgId(orgId);
     const { leadIds } = dto;
 
@@ -582,22 +622,38 @@ export class LeadsService {
       return { deletedCount: 0 };
     }
 
-    const res = await this.prisma.lead.updateMany({
-      where: {
-        id: { in: leadIds },
-        organizationId,
-        deletedAt: null,
-      },
-      data: {
-        deletedAt: new Date(),
-        isArchived: true,
-      },
+    const res = await this.prisma.withWorkspace(organizationId, (tx) =>
+      tx.lead.updateMany({
+        where: {
+          id: { in: leadIds },
+          organizationId,
+          deletedAt: null,
+        },
+        data: {
+          deletedAt: new Date(),
+          isArchived: true,
+        },
+      }),
+    );
+
+    await this.auditLogs.record({
+      organizationId,
+      userId,
+      action: 'LEADS_BULK_DELETED',
+      entityType: 'Lead',
+      entityId: 'bulk',
+      metadata: { deletedCount: res.count },
     });
 
     return { deletedCount: res.count };
   }
 
-  async exportCsv(query: QueryLeadsDto, leadIds?: string[], orgId?: string): Promise<string> {
+  async exportCsv(
+    query: QueryLeadsDto,
+    leadIds?: string[],
+    orgId?: string,
+    userId?: string,
+  ): Promise<string> {
     const organizationId = await this.getOrCreateDefaultOrgId(orgId);
 
     const where: Prisma.LeadWhereInput = {
@@ -626,11 +682,13 @@ export class LeadsService {
       }
     }
 
-    const leads = await this.prisma.lead.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      take: 2000,
-    });
+    const leads = await this.prisma.withWorkspace(organizationId, (tx) =>
+      tx.lead.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: 2000,
+      }),
+    );
 
     const headers = [
       'Organization',
@@ -646,7 +704,8 @@ export class LeadsService {
 
     const escapeCsv = (str?: string | null) => {
       if (!str) return '""';
-      const clean = str.replace(/"/g, '""');
+      const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+      const clean = neutralized.replace(/"/g, '""');
       return `"${clean}"`;
     };
 
@@ -663,6 +722,16 @@ export class LeadsService {
     ]);
 
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+
+    await this.auditLogs.record({
+      organizationId,
+      userId,
+      action: 'LEADS_EXPORTED',
+      entityType: 'Lead',
+      entityId: 'export',
+      metadata: { rowCount: leads.length },
+    });
+
     return `\uFEFF${csvContent}`; // UTF-8 BOM for Excel
   }
 }
