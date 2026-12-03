@@ -52,3 +52,7 @@ coverage/
 
 # Misc
 *.tsbuildinfo
+
+# Generated Exports (XLSX)
+storage/exports/
+apps/api/storage/exports/

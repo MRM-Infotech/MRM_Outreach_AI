@@ -26,7 +26,6 @@ import {
   normalizeDomain,
   normalizeBusinessName,
 } from './utils/csv-parser.util';
-import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class LeadsService {
@@ -214,8 +213,8 @@ export class LeadsService {
 
       if (dto.website !== undefined || dto.businessEmail !== undefined) {
         data.normalizedDomain = normalizeDomain(
-          dto.website ?? existingLead.website,
-          dto.businessEmail ?? existingLead.businessEmail,
+          dto.website ?? existingLead.website ?? undefined,
+          dto.businessEmail ?? existingLead.businessEmail ?? undefined,
         );
       }
 

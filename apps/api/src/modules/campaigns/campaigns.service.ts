@@ -141,7 +141,7 @@ export class CampaignsService {
 
       const recipientRows = leads
         .map((lead) => {
-          const clean = normalizeEmail(lead.businessEmail);
+          const clean = normalizeEmail(lead.businessEmail ?? undefined);
           if (!clean) return null;
           return {
             organizationId,

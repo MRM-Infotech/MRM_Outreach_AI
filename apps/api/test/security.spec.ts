@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { Controller, ForbiddenException, NotFoundException, Post, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { Prisma } from '@prisma/client';
 import * as jwt from 'jsonwebtoken';
 import * as crypto from 'crypto';
-import express from 'express';
 import request from 'supertest';
 import { JwtAuthGuard } from '../src/common/guards/jwt-auth.guard';
 import { RolesGuard } from '../src/common/guards/roles.guard';
@@ -333,27 +334,48 @@ describe('MRM Outreach AI — Security Verification Suite', () => {
     });
 
     it('enforces CORS allowlist, security headers, and auth rate limits', async () => {
-      const app = express();
-      applyCoreSecurity(app as any);
-      app.post('/api/auth/login', (_req, res) => res.status(401).json({ error: 'Invalid' }));
-
-      // Security headers + CORS rejection
-      const blockedOrigin = await request(app)
-        .post('/api/auth/login')
-        .set('Origin', 'https://evil-attacker.example');
-      expect(blockedOrigin.status).toBe(500);
-
-      // Auth rate limiter allows 20 requests per 15 min, blocks 21st with 429
-      let lastRes: any;
-      for (let i = 0; i < 21; i++) {
-        lastRes = await request(app)
-          .post('/api/auth/login')
-          .set('Origin', 'http://localhost:3000')
-          .send({ email: 'a@b.com', password: 'bad' });
+      @Controller('auth')
+      class DummyAuthController {
+        @Post('login')
+        login() {
+          return { ok: true };
+        }
       }
-      expect(lastRes.status).toBe(429);
-      expect(lastRes.headers['x-content-type-options']).toBe('nosniff');
-      expect(lastRes.headers['x-powered-by']).toBeUndefined();
+
+      const moduleRef = await Test.createTestingModule({
+        controllers: [DummyAuthController],
+      }).compile();
+
+      const app = moduleRef.createNestApplication<NestExpressApplication>({
+        bodyParser: false,
+      });
+      app.setGlobalPrefix('api');
+      applyCoreSecurity(app);
+      await app.init();
+
+      const server = app.getHttpServer();
+
+      try {
+        // Security headers + CORS rejection
+        const blockedOrigin = await request(server)
+          .post('/api/auth/login')
+          .set('Origin', 'https://evil-attacker.example');
+        expect(blockedOrigin.status).toBe(500);
+
+        // Auth rate limiter allows 20 requests per 15 min, blocks 21st with 429
+        let lastRes: any;
+        for (let i = 0; i < 21; i++) {
+          lastRes = await request(server)
+            .post('/api/auth/login')
+            .set('Origin', 'http://localhost:3000')
+            .send({ email: 'a@b.com', password: 'bad' });
+        }
+        expect(lastRes.status).toBe(429);
+        expect(lastRes.headers['x-content-type-options']).toBe('nosniff');
+        expect(lastRes.headers['x-powered-by']).toBeUndefined();
+      } finally {
+        await app.close();
+      }
     });
   });
 });

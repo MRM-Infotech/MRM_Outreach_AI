@@ -18,6 +18,7 @@
     "skipLibCheck": true,
     "strict": true,
     "strictPropertyInitialization": false,
-    "types": ["node"]
-  }
+    "types": ["node", "vitest/globals"]
+  },
+  "exclude": ["node_modules", "dist", "test/security-primitives.test.ts"]
 }
