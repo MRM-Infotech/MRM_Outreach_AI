@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
+import { validateEnv } from './config/env';
 import { PrismaModule } from './prisma/prisma.module';
 import { QueueModule } from './common/queues/queue.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -42,7 +43,7 @@ import { ExportsModule } from './modules/exports/exports.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     ScheduleModule.forRoot(),
     PrismaModule,
     QueueModule,

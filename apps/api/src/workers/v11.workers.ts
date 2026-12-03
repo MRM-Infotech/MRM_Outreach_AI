@@ -33,6 +33,7 @@ import {
   FixedAgentTool,
   ValidatedAgentPlan,
 } from '../modules/ai-writer/prompt-agent.service';
+import { runPlacesGridDiscovery } from '../adapters/placesSearch.adapter';
 
 const logger = new Logger('V11Workers');
 
@@ -168,13 +169,31 @@ async function executeFixedTool(params: {
 
   switch (tool) {
     case 'search_places': {
-      // Delegates to configured Places adapter or Python worker (:8001)
+      const location = plan.location ?? String(params.stepParams.location ?? '');
+      const category = plan.category ?? String(params.stepParams.category ?? 'business');
+      const subAreas = Array.isArray(params.stepParams.subAreas)
+        ? params.stepParams.subAreas.filter((s): s is string => typeof s === 'string')
+        : undefined;
+
+      if (!location.trim()) {
+        throw new Error('search_places requires a target location');
+      }
+
+      const discovery = await runPlacesGridDiscovery({
+        prisma,
+        workspaceId: organizationId,
+        userId,
+        location,
+        category,
+        subAreas,
+        noWebsiteOnly: Boolean(plan.filters?.noWebsiteOnly),
+        maxResults: plan.estimatedLeadCount || 60,
+      });
+
       return {
         tool,
-        status: 'queued_or_completed',
-        location: plan.location,
-        category: plan.category,
-        note: 'Connect your configured Places provider adapter here.',
+        status: 'completed',
+        ...discovery,
       };
     }
 

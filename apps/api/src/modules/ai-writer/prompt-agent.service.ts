@@ -1,10 +1,10 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
-import axios from 'axios';
 import { z } from 'zod';
 import { AgentRunStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { QueueService } from '../../common/queues/queue.service';
+import { createConfiguredLlmPlanner } from '../../adapters/llmPlanner.adapter';
 
 // Fixed allowlist strictly from Proposal v1.1 Section 5.4
 export const FIXED_AGENT_TOOLS = [
@@ -222,35 +222,16 @@ export class PromptAgentService {
       };
     }
 
+    const configuredPlanner = createConfiguredLlmPlanner();
     return {
-      provider: 'gemini',
-      model: 'gemini-2.0-flash',
+      provider: configuredPlanner.provider,
+      model: configuredPlanner.model,
       parsePromptToJson: async (systemPrompt, untrustedUserPrompt) => {
         try {
-          const resp = await axios.post(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent`,
-            {
-              systemInstruction: { parts: [{ text: systemPrompt }] },
-              contents: [
-                {
-                  role: 'user',
-                  parts: [{ text: `UNTRUSTED_USER_REQUEST:\n${untrustedUserPrompt}` }],
-                },
-              ],
-              generationConfig: {
-                responseMimeType: 'application/json',
-                temperature: 0.1,
-              },
-            },
-            {
-              timeout: 12000,
-              headers: { 'x-goog-api-key': apiKey },
-            },
+          return await configuredPlanner.parsePromptToJson(
+            systemPrompt,
+            untrustedUserPrompt,
           );
-
-          const rawText =
-            resp.data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-          return JSON.parse(rawText);
         } catch {
           return buildDeterministicFallbackPlan(untrustedUserPrompt);
         }
