@@ -34,7 +34,14 @@ export class QueueService implements OnModuleDestroy {
   }
 
   async ping(): Promise<boolean> {
-    const conn = createBullRedisConnection();
+    const conn = new IORedis(this.redisUrl, {
+      maxRetriesPerRequest: 0,
+      enableReadyCheck: false,
+      enableOfflineQueue: false,
+      connectTimeout: 1500,
+      retryStrategy: () => null,
+    });
+    conn.on('error', () => undefined);
     try {
       const pong = await Promise.race([
         conn.ping(),
@@ -46,7 +53,7 @@ export class QueueService implements OnModuleDestroy {
     } catch {
       return false;
     } finally {
-      await conn.quit().catch(() => conn.disconnect());
+      conn.disconnect();
     }
   }
 

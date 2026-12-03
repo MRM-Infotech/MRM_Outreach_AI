@@ -14,6 +14,7 @@ export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   DATABASE_URL: optionalNonEmptyString,
+  DATABASE_URL_UNPOOLED: optionalNonEmptyString,
   DIRECT_URL: optionalNonEmptyString,
   REDIS_URL: z.preprocess(
     (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),

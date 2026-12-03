@@ -24,5 +24,9 @@
   "devDependencies": {
     "postcss": "^8.5.34",
     "turbo": "^2.11.13"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.16",
+    "@neon/env": "^2.1.19"
   }
 }

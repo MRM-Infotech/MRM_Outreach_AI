@@ -59,3 +59,4 @@ storage/exports/
 apps/api/storage/exports/
 tmp/
 apps/api/tmp/
+.neon

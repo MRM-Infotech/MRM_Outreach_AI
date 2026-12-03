@@ -3,6 +3,8 @@ import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { validateEnv } from './config/env';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { QueueModule } from './common/queues/queue.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -43,7 +45,11 @@ import { ExportsModule } from './modules/exports/exports.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: ['.env', '../../.env'],
+      validate: validateEnv,
+    }),
     ScheduleModule.forRoot(),
     PrismaModule,
     QueueModule,
@@ -75,7 +81,9 @@ import { ExportsModule } from './modules/exports/exports.module';
     AiWriterModule,
     ExportsModule,
   ],
+  controllers: [AppController],
   providers: [
+    AppService,
     GeminiProvider,
     SesProvider,
     {

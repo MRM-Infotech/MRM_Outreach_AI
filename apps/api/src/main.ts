@@ -13,7 +13,7 @@ async function bootstrap() {
     bodyParser: false,
   });
 
-  app.setGlobalPrefix('api', { exclude: ['readyz', 'healthz'] });
+  app.setGlobalPrefix('api', { exclude: ['/readyz', '/healthz'] });
   applyCoreSecurity(app);
 
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
