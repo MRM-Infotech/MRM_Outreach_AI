@@ -732,34 +732,34 @@ export default function TemplateMapperStudio() {
           </span>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
-          <table className="min-w-full divide-y divide-zinc-200 text-left text-xs dark:divide-zinc-800">
-            <thead className="bg-zinc-50 dark:bg-zinc-900/70">
+        <div className="overflow-x-auto rounded-xl border border-white/10">
+          <table className="min-w-full divide-y divide-white/10 text-left text-xs">
+            <thead className="bg-white/[0.03]">
               <tr>
                 {rows.map((row) => (
                   <th
                     key={row.id}
                     scope="col"
-                    className="whitespace-nowrap px-3.5 py-2.5 font-semibold text-zinc-800 dark:text-zinc-200"
+                    className="whitespace-nowrap px-3.5 py-2.5 font-semibold text-zinc-200"
                   >
                     {row.header || '(Untitled)'}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100 bg-white dark:divide-zinc-800 dark:bg-zinc-950">
+            <tbody className="divide-y divide-white/10 bg-[#121316]">
               <tr>
                 {rows.map((row) => {
                   const field = row.mappedField ? SUPPORTED_FIELD_MAP.get(row.mappedField) : null;
                   return (
                     <td
                       key={row.id}
-                      className="whitespace-nowrap px-3.5 py-2.5 text-zinc-700 dark:text-zinc-300"
+                      className="whitespace-nowrap px-3.5 py-2.5 text-zinc-300"
                     >
                       {field ? (
                         field.sampleValue
                       ) : (
-                        <span className="italic text-amber-600 dark:text-amber-400">
+                        <span className="italic text-amber-300">
                           (blank — unsupported)
                         </span>
                       )}

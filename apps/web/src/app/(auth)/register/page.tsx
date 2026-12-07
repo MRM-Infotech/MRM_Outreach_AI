@@ -61,17 +61,17 @@ export default function RegisterPage() {
   };
 
   return (
-    <Card className="w-full border-neutral-800 bg-neutral-900 text-neutral-100 shadow-2xl">
+    <Card className="glass-card w-full rounded-2xl border-white/10 text-white shadow-2xl">
       <CardHeader className="space-y-2 text-center">
         <Link
           href="/"
-          className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600/10 text-blue-500 border border-blue-500/20 hover:bg-blue-600/20 transition-colors"
+          className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#C6F432] text-[#0B0B0C] shadow-[0_0_24px_-4px_rgba(198,244,50,0.65)] transition hover:opacity-90"
           aria-label="MRM Outreach AI Home"
         >
           <Sparkles className="h-6 w-6" />
         </Link>
         <CardTitle className="text-2xl font-bold tracking-tight text-white">Create Workspace</CardTitle>
-        <CardDescription className="text-neutral-400">
+        <CardDescription className="text-zinc-400">
           Start reaching ideal clients with AI personalization
         </CardDescription>
       </CardHeader>
@@ -157,7 +157,7 @@ export default function RegisterPage() {
           <Button
             type="submit"
             disabled={isLoading}
-            className="w-full bg-blue-600 hover:bg-blue-500 text-white font-medium"
+            className="btn-lime w-full rounded-xl"
           >
             {isLoading ? (
               <>
@@ -168,9 +168,9 @@ export default function RegisterPage() {
               'Create Account'
             )}
           </Button>
-          <p className="text-center text-xs text-neutral-400">
+          <p className="text-center text-xs text-zinc-400">
             Already have an account?{' '}
-            <Link href="/login" className="font-medium text-blue-400 hover:underline">
+            <Link href="/login" className="font-medium text-[#C6F432] hover:underline">
               Sign in
             </Link>
           </p>

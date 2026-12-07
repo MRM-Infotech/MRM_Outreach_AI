@@ -1,5 +1,5 @@
-import { LeadsManager } from '@/components/leads/leads-manager';
+import LeadsWorkspace from '@/components/leads/LeadsWorkspace';
 
 export default function LeadsPage() {
-  return <LeadsManager />;
+  return <LeadsWorkspace />;
 }

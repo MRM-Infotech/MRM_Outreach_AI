@@ -1,143 +1,165 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { loginUser, saveAuthSession } from '@/lib/auth-api';
-import { getSafeApiErrorMessage } from '@/lib/api';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Loader2, Mail, Lock, Sparkles } from 'lucide-react';
-import { toast } from 'sonner';
+import { useRouter } from 'next/navigation';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Lock,
+  Mail,
+  ShieldCheck,
+  Sparkles,
+  Loader2,
+} from 'lucide-react';
+import { saveAuthSession } from '@/lib/auth-api';
+
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(
+  /\/$/,
+  '',
+);
 
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [fieldError, setFieldError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isLoading) return;
+    if (submitting) return;
 
-    const cleanEmail = email.trim();
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setFieldError('Please enter a valid work email address.');
-      return;
-    }
-    if (!password) {
-      setFieldError('Please enter your password.');
-      return;
-    }
+    setError(null);
+    setSubmitting(true);
 
-    setFieldError(null);
     try {
-      setIsLoading(true);
-      const session = await loginUser(cleanEmail, password);
-      saveAuthSession(session);
-      toast.success(`Welcome back, ${session.user.name}!`);
+      const res = await fetch(`${API_BASE}/auth/login`, {
+        method: 'POST',
+        credentials: 'include', // HttpOnly cookie session — never localStorage
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(payload.message ?? payload.error ?? 'Invalid email or password.');
+      }
+
+      if (payload?.user && payload?.organization) {
+        saveAuthSession({ user: payload.user, organization: payload.organization });
+      }
+
       router.push('/dashboard');
-    } catch (err) {
-      const msg = getSafeApiErrorMessage(err, 'Invalid email or password');
-      setFieldError(msg);
-      toast.error(msg);
+      router.refresh();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to sign in right now.');
     } finally {
-      setIsLoading(false);
+      setSubmitting(false);
     }
   };
 
   return (
-    <Card className="glass-card w-full rounded-2xl border-white/10 text-white shadow-2xl">
-      <CardHeader className="space-y-2 text-center">
+    <div className="w-full space-y-6">
+      {/* Brand Header */}
+      <div className="text-center">
         <Link
           href="/"
-          className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#C6F432] text-[#0B0B0C] shadow-[0_0_24px_-4px_rgba(198,244,50,0.65)] transition hover:opacity-90"
+          className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#C6F432] text-[#0B0B0C] shadow-[0_0_32px_-4px_rgba(198,244,50,0.65)] transition hover:opacity-90"
           aria-label="MRM Outreach AI Home"
         >
           <Sparkles className="h-6 w-6" />
         </Link>
-        <CardTitle className="text-2xl font-bold tracking-tight text-white">MRM Outreach AI</CardTitle>
-        <CardDescription className="text-zinc-400">
-          Sign in to your outreach workspace
-        </CardDescription>
-      </CardHeader>
-      <form onSubmit={handleSubmit} noValidate>
-        <CardContent className="space-y-4">
-          {fieldError && (
-            <div
-              role="alert"
-              className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300"
-            >
-              {fieldError}
-            </div>
-          )}
+        <h1 className="mt-4 text-2xl font-semibold tracking-tight text-white">
+          Sign in to MRM Outreach AI
+        </h1>
+        <p className="mt-1.5 text-sm text-zinc-400">
+          Traceable lead intelligence, 4-state email checks, and bounded AI workflows.
+        </p>
+      </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="login-email" className="text-neutral-300">Email Address</Label>
+      {/* Auth Card */}
+      <div className="glass-card rounded-2xl p-6 sm:p-7">
+        {error && (
+          <div
+            role="alert"
+            className="mb-4 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-200"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label htmlFor="login-email" className="mb-1.5 block text-xs font-medium text-zinc-300">
+              Work Email
+            </label>
             <div className="relative">
-              <Mail className="absolute left-3 top-3 h-4 w-4 text-neutral-500" aria-hidden="true" />
-              <Input
+              <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+              <input
                 id="login-email"
                 type="email"
+                required
                 autoComplete="email"
-                placeholder="you@company.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                aria-invalid={Boolean(fieldError)}
-                className="pl-9 bg-neutral-950 border-neutral-800 text-neutral-100 placeholder:text-neutral-600 focus-visible:ring-blue-500"
-                required
+                placeholder="you@company.com"
+                className="w-full rounded-xl border border-white/10 bg-white/[0.04] py-2.5 pr-3.5 pl-10 text-sm text-white placeholder-zinc-500 outline-none transition focus:border-[#C6F432]/60 focus:bg-white/[0.06]"
               />
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="login-password" className="text-neutral-300">Password</Label>
-              <Link href="/forgot-password" className="text-xs text-blue-400 hover:underline">
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label htmlFor="login-password" className="block text-xs font-medium text-zinc-300">
+                Password
+              </label>
+              <Link href="/forgot-password" className="text-xs text-[#C6F432] hover:underline">
                 Forgot password?
               </Link>
             </div>
             <div className="relative">
-              <Lock className="absolute left-3 top-3 h-4 w-4 text-neutral-500" aria-hidden="true" />
-              <Input
+              <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+              <input
                 id="login-password"
                 type="password"
+                required
                 autoComplete="current-password"
-                placeholder="Enter your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="pl-9 bg-neutral-950 border-neutral-800 text-neutral-100 placeholder:text-neutral-600 focus-visible:ring-blue-500"
-                required
+                placeholder="••••••••••••"
+                className="w-full rounded-xl border border-white/10 bg-white/[0.04] py-2.5 pr-3.5 pl-10 text-sm text-white placeholder-zinc-500 outline-none transition focus:border-[#C6F432]/60 focus:bg-white/[0.06]"
               />
             </div>
           </div>
-        </CardContent>
-        <CardFooter className="flex flex-col space-y-4">
-          <Button
+
+          <button
             type="submit"
-            disabled={isLoading}
-            className="btn-lime w-full rounded-lg"
+            disabled={submitting}
+            className="btn-lime mt-2 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm disabled:opacity-50"
           >
-            {isLoading ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Signing in...
-              </>
+            {submitting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              'Sign In'
+              <>
+                <span>Sign In</span>
+                <ArrowRight className="h-4 w-4" />
+              </>
             )}
-          </Button>
-          <p className="text-center text-xs text-neutral-400">
-            Don&apos;t have an account?{' '}
-            <Link href="/register" className="font-medium text-blue-400 hover:underline">
-              Create one now
-            </Link>
-          </p>
-        </CardFooter>
-      </form>
-    </Card>
+          </button>
+        </form>
+
+        <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4 text-xs text-zinc-400">
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5 text-[#C6F432]" />
+            HttpOnly RLS Session
+          </span>
+          <Link href="/register" className="font-medium text-white hover:text-[#C6F432]">
+            Create workspace
+          </Link>
+        </div>
+      </div>
+    </div>
   );
 }
