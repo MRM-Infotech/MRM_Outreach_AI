@@ -17,7 +17,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "eval:v11": "tsx scripts/eval/run-all-evals.ts",
-    "seed:demo": "tsx prisma/seed-demo.ts"
+    "seed:demo": "tsx prisma/seed-demo.ts",
+    "verify:redis": "tsx scripts/verify-redis-bullmq.ts"
   },
   "dependencies": {
     "@aws-sdk/client-ses": "^3.1179.0",

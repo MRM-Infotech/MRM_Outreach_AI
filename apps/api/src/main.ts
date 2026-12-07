@@ -4,9 +4,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 import { applyCoreSecurity } from './common/security/core-security';
-import { PrismaService } from './prisma/prisma.service';
-import { startV11Workers, stopV11Workers } from './workers/v11.workers';
-import { closeV11Queues } from './common/queues/v11.queues';
+import { assertAllowedOrigin } from './common/utils/cookie.util';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -15,23 +13,13 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api', { exclude: ['/readyz', '/healthz'] });
   applyCoreSecurity(app);
+  app.use(assertAllowedOrigin);
 
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new AllExceptionsFilter());
 
-  // Enable shutdown hooks for graceful termination
+  // Enable shutdown hooks for graceful termination (V11WorkerLifecycle handles worker/queue cleanup)
   app.enableShutdownHooks();
-
-  // Start v1.1 BullMQ workers (export-jobs & agent-runs)
-  const prisma = app.get(PrismaService);
-  startV11Workers(prisma);
-
-  const shutdown = async () => {
-    await stopV11Workers();
-    await closeV11Queues();
-  };
-  process.once('SIGINT', shutdown);
-  process.once('SIGTERM', shutdown);
 
   const port = process.env.PORT || 3001;
   await app.listen(port);

@@ -18,7 +18,14 @@ export const envSchema = z.object({
   DIRECT_URL: optionalNonEmptyString,
   REDIS_URL: z.preprocess(
     (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
-    z.string().trim().default('redis://localhost:6379'),
+    z
+      .string()
+      .trim()
+      .refine(
+        (val) => val.startsWith('redis://') || val.startsWith('rediss://'),
+        { message: 'REDIS_URL must start with redis:// or rediss://' },
+      )
+      .default('redis://localhost:6379'),
   ),
   JWT_SECRET: optionalNonEmptyString,
   JWT_EXPIRATION: z.preprocess(
@@ -45,7 +52,12 @@ export const envSchema = z.object({
   SES_FROM_EMAIL: optionalNonEmptyString,
   AWS_SES_FROM_EMAIL: optionalNonEmptyString,
   API_PUBLIC_URL: optionalUrl,
-  WORKER_URL: optionalNonEmptyString,
+  WORKER_URL: z.preprocess((val) => {
+    if (typeof val !== 'string') return val;
+    const trimmed = val.trim().replace(/\/$/, '');
+    if (!trimmed) return trimmed;
+    return /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+  }, z.string().url('WORKER_URL must be a valid URL or host:port')),
   INTERNAL_WORKER_SECRET: optionalNonEmptyString,
   CORS_ORIGINS: optionalNonEmptyString,
   EXPORT_STORAGE_DIR: optionalNonEmptyString,

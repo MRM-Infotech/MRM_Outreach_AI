@@ -12,6 +12,9 @@ out/
 
 # Environment
 .env
+apps/api/.env
+apps/worker/.env
+apps/web/.env.local
 .env.local
 .env.development.local
 .env.test.local

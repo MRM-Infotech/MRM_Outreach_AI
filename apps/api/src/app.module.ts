@@ -9,6 +9,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { QueueModule } from './common/queues/queue.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { V11WorkerLifecycle } from './workers/v11-worker.lifecycle';
 
 // Integrations
 import { GeminiProvider } from './integrations/ai/gemini.provider';
@@ -86,6 +87,7 @@ import { ExportsModule } from './modules/exports/exports.module';
     AppService,
     GeminiProvider,
     SesProvider,
+    V11WorkerLifecycle,
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,

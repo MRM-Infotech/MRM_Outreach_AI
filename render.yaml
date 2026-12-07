@@ -1,11 +1,5 @@
 services:
-  # 1. Managed Redis for BullMQ Queues
-  - type: keyvalue
-    name: mrm-outreach-redis
-    plan: free
-    ipAllowList: [] # Internal private network access only
-
-  # 2. Private Python Scraper & AI Micro-Worker (NOT publicly exposed)
+  # 1. Private Python Scraper & AI Micro-Worker (NOT publicly exposed)
   - type: pserv
     name: mrm-outreach-worker
     runtime: docker
@@ -33,10 +27,7 @@ services:
       - key: PORT
         value: "3001"
       - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: mrm-outreach-redis
-          property: connectionString
+        sync: false # External Upstash Redis URL (rediss://...)
       - key: WORKER_URL
         fromService:
           type: pserv

@@ -12,19 +12,17 @@ import type { Response } from 'express';
 import { AuthService } from './auth.service';
 import { RegisterDto, LoginDto } from './dto/auth.dto';
 import { Public } from '../../common/decorators/public.decorator';
+import {
+  getAuthCookieOptions,
+  getClearCookieOptions,
+} from '../../common/utils/cookie.util';
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   private setAuthCookie(res: Response, token: string) {
-    res.cookie('access_token', token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      path: '/',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie('access_token', token, getAuthCookieOptions());
   }
 
   @Public()
@@ -54,7 +52,7 @@ export class AuthController {
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   logout(@Res({ passthrough: true }) res: Response) {
-    res.clearCookie('access_token', { path: '/' });
+    res.clearCookie('access_token', getClearCookieOptions());
     return { success: true };
   }
 

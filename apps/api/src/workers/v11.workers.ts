@@ -18,6 +18,7 @@ import {
   enqueueExportJob,
   ExportJobPayload,
   QUEUE_NAMES,
+  UPSTASH_FRIENDLY_WORKER_OPTS,
 } from '../common/queues/v11.queues';
 import { withWorkspace } from '../prisma/tenant-prisma';
 import {
@@ -427,7 +428,7 @@ export function startV11Workers(prisma: PrismaClient): {
       async (job: Job<ExportJobPayload>) => processV11ExportJob(prisma, job.data),
       {
         connection: exportWorkerConn as any,
-        concurrency: 2,
+        ...UPSTASH_FRIENDLY_WORKER_OPTS,
       },
     );
     exportWorker.on('failed', (job, err) => {
@@ -445,7 +446,7 @@ export function startV11Workers(prisma: PrismaClient): {
       async (job: Job<AgentRunJobPayload>) => processV11AgentRunJob(prisma, job.data),
       {
         connection: agentWorkerConn as any,
-        concurrency: 2,
+        ...UPSTASH_FRIENDLY_WORKER_OPTS,
       },
     );
     agentWorker.on('failed', (job, err) => {

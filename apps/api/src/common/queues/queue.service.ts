@@ -34,19 +34,22 @@ export class QueueService implements OnModuleDestroy {
   }
 
   async ping(): Promise<boolean> {
+    if (!this.redisUrl) return false;
+
+    const isTls = this.redisUrl.startsWith('rediss://');
     const conn = new IORedis(this.redisUrl, {
-      maxRetriesPerRequest: 0,
-      enableReadyCheck: false,
-      enableOfflineQueue: false,
-      connectTimeout: 1500,
-      retryStrategy: () => null,
+      maxRetriesPerRequest: 1,
+      connectTimeout: 3000,
+      lazyConnect: true,
+      ...(isTls ? { tls: { rejectUnauthorized: true } } : {}),
     });
     conn.on('error', () => undefined);
     try {
+      await conn.connect();
       const pong = await Promise.race([
         conn.ping(),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('REDIS_PING_TIMEOUT')), 2000),
+          setTimeout(() => reject(new Error('REDIS_PING_TIMEOUT')), 3000),
         ),
       ]);
       return pong === 'PONG';

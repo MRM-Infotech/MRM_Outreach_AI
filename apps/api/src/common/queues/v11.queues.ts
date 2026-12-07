@@ -1,5 +1,5 @@
 import { Queue } from 'bullmq';
-import IORedis from 'ioredis';
+import IORedis, { RedisOptions } from 'ioredis';
 
 export const QUEUE_NAMES = {
   EXPORTS: 'mrm-v11-exports',
@@ -16,19 +16,36 @@ export interface AgentRunJobPayload {
   agentRunId: string;
 }
 
-// BullMQ requires maxRetriesPerRequest: null
+export function buildRedisOptions(overrides: RedisOptions = {}): RedisOptions {
+  const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
+  const isTls = redisUrl.startsWith('rediss://');
+
+  return {
+    maxRetriesPerRequest: null, // Required by BullMQ
+    enableReadyCheck: false,
+    connectTimeout: 5000,
+    ...(isTls ? { tls: { rejectUnauthorized: true } } : {}),
+    retryStrategy: (times) => Math.min(times * 500, 5000),
+    ...overrides,
+  };
+}
+
 export function createBullRedisConnection(): IORedis {
   const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
-  const connection = new IORedis(redisUrl, {
-    maxRetriesPerRequest: null,
-    enableReadyCheck: false,
-    lazyConnect: true,
-  });
+  const connection = new IORedis(redisUrl, buildRedisOptions());
   connection.on('error', () => {
     // Prevent unhandled error crashes when Redis is offline in local/test runs
   });
   return connection;
 }
+
+// Reduces idle polling commands on Upstash free tier while keeping dev/demo jobs snappy
+export const UPSTASH_FRIENDLY_WORKER_OPTS = {
+  concurrency: 2,
+  drainDelay: 10,
+  stalledInterval: 60000,
+  lockDuration: 30000,
+} as const;
 
 const queueConnection = createBullRedisConnection();
 
