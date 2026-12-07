@@ -107,10 +107,34 @@ function StatusBadge({ status }: { status: AgentRunStatus }) {
 export default function PromptAgentWorkspace() {
   const [prompt, setPrompt] = useState('');
   const [activeRun, setActiveRun] = useState<AgentRunRecord | null>(null);
+  const [recentRuns, setRecentRuns] = useState<AgentRunRecord[]>([]);
   const [isPlanning, setIsPlanning] = useState(false);
   const [isApproving, setIsApproving] = useState(false);
   const [isRejecting, setIsRejecting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/agent/runs`, { credentials: 'include' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const runs: AgentRunRecord[] = Array.isArray(data)
+          ? data
+          : (data?.runs ?? data?.agentRuns ?? data?.data ?? []);
+        if (!cancelled && runs.length > 0) {
+          setRecentRuns(runs);
+          setActiveRun((current) => current ?? runs[0]);
+        }
+      } catch {
+        // Non-blocking if user has no prior runs yet
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const activeRunId = activeRun?.id ?? null;
   const isPolling =
@@ -246,29 +270,29 @@ export default function PromptAgentWorkspace() {
   }, [activeRun]);
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-5xl space-y-6">
       {/* Header */}
-      <div className="space-y-2 border-b border-zinc-200 pb-6 dark:border-zinc-800">
-        <div className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs font-medium text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
-          <Bot className="h-3.5 w-3.5" />
+      <div className="space-y-2 border-b border-white/10 pb-6">
+        <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-zinc-300">
+          <Bot className="h-3.5 w-3.5 text-[#C6F432]" />
           <span>Bounded Prompt Agent · Human Approval Required</span>
         </div>
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+        <h1 className="text-2xl font-semibold tracking-tight text-white">
           Lead Research &amp; Outreach Planner
         </h1>
-        <p className="max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="max-w-2xl text-sm text-zinc-400">
           Describe what businesses you want to collect, enrich, validate, or export. The agent
           builds a reviewable plan using only 6 fixed tools and never sends emails automatically.
         </p>
       </div>
 
       {/* Prompt Composer Card */}
-      <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-950">
+      <section className="glass-card rounded-2xl p-5">
         <form onSubmit={handleGeneratePlan} className="space-y-4">
           <div>
             <label
               htmlFor="agent-prompt"
-              className="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400"
+              className="mb-1.5 block text-xs font-medium text-zinc-400"
             >
               Plain-Language Instruction
             </label>
@@ -279,7 +303,7 @@ export default function PromptAgentWorkspace() {
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder="e.g. Find restaurants in Dhanmondi that have no website. Give me an Excel with name, phone, address and Facebook link, and mark which emails are valid."
-              className="w-full resize-none rounded-xl border border-zinc-200 bg-zinc-50/60 p-3.5 text-sm text-zinc-900 outline-none transition focus:border-zinc-900 focus:bg-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400"
+              className="w-full resize-none rounded-xl border border-white/10 bg-[#121316] p-3.5 text-sm text-white outline-none transition placeholder:text-zinc-500 focus:border-[#C6F432]/60"
             />
           </div>
 
@@ -291,23 +315,23 @@ export default function PromptAgentWorkspace() {
                 key={item.title}
                 type="button"
                 onClick={() => setPrompt(item.prompt)}
-                className="rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs font-medium text-zinc-700 transition hover:border-zinc-300 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-zinc-300 transition hover:border-[#C6F432]/40 hover:bg-white/[0.08] hover:text-white"
               >
                 {item.title}
               </button>
             ))}
           </div>
 
-          <div className="flex flex-col gap-3 border-t border-zinc-100 pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800">
-            <div className="flex items-center gap-2 text-xs text-zinc-500">
-              <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+          <div className="flex flex-col gap-3 border-t border-white/10 pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2 text-xs text-zinc-400">
+              <ShieldCheck className="h-4 w-4 text-[#C6F432]" />
               <span>Preview only — nothing executes until you click Approve.</span>
             </div>
 
             <button
               type="submit"
               disabled={isPlanning || prompt.trim().length < 5}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-zinc-950 px-4 py-2 text-sm font-medium text-white shadow-xs transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+              className="btn-lime inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm disabled:opacity-50"
             >
               {isPlanning ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -333,14 +357,14 @@ export default function PromptAgentWorkspace() {
 
       {/* Plan Review & Approval Panel */}
       {activeRun && (
-        <section className="space-y-5 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-950">
+        <section className="glass-card space-y-5 rounded-2xl p-5">
           {/* Top Bar */}
-          <div className="flex flex-col gap-3 border-b border-zinc-100 pb-4 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800">
+          <div className="flex flex-col gap-3 border-b border-white/10 pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-base font-semibold text-zinc-950 dark:text-zinc-50">
+              <h2 className="text-base font-semibold text-white">
                 Execution Plan Preview
               </h2>
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-zinc-400">
                 Parsed by {activeRun.llmProvider} / {activeRun.llmModel} · Run ID{' '}
                 <span className="font-mono">{activeRun.id.slice(0, 8)}</span>
               </p>
@@ -361,23 +385,23 @@ export default function PromptAgentWorkspace() {
 
           {/* Plan Summary Metrics */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-3.5 dark:border-zinc-800 dark:bg-zinc-900/40">
-              <div className="flex items-center gap-1.5 text-xs text-zinc-500">
-                <MapPin className="h-3.5 w-3.5" />
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+              <div className="flex items-center gap-1.5 text-xs text-zinc-400">
+                <MapPin className="h-3.5 w-3.5 text-[#C6F432]" />
                 <span>Location &amp; Category</span>
               </div>
-              <p className="mt-1 truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <p className="mt-1 truncate text-sm font-semibold text-white">
                 {activeRun.parsedPlan.location ?? 'Any location'} ·{' '}
                 {activeRun.parsedPlan.category ?? 'All categories'}
               </p>
             </div>
 
-            <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-3.5 dark:border-zinc-800 dark:bg-zinc-900/40">
-              <div className="flex items-center gap-1.5 text-xs text-zinc-500">
-                <Filter className="h-3.5 w-3.5" />
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+              <div className="flex items-center gap-1.5 text-xs text-zinc-400">
+                <Filter className="h-3.5 w-3.5 text-[#C6F432]" />
                 <span>Active Filters</span>
               </div>
-              <p className="mt-1 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <p className="mt-1 text-sm font-semibold text-white">
                 {[
                   activeRun.parsedPlan.filters?.noWebsiteOnly ? 'No Website' : null,
                   activeRun.parsedPlan.filters?.validEmailOnly ? 'Valid Email Only' : null,
@@ -387,22 +411,22 @@ export default function PromptAgentWorkspace() {
               </p>
             </div>
 
-            <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-3.5 dark:border-zinc-800 dark:bg-zinc-900/40">
-              <div className="flex items-center gap-1.5 text-xs text-zinc-500">
-                <Users className="h-3.5 w-3.5" />
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+              <div className="flex items-center gap-1.5 text-xs text-zinc-400">
+                <Users className="h-3.5 w-3.5 text-[#C6F432]" />
                 <span>Estimated Leads</span>
               </div>
-              <p className="mt-1 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <p className="mt-1 text-sm font-semibold text-white">
                 ~{activeRun.estimatedLeadCount.toLocaleString()}
               </p>
             </div>
 
-            <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-3.5 dark:border-zinc-800 dark:bg-zinc-900/40">
-              <div className="flex items-center gap-1.5 text-xs text-zinc-500">
-                <DollarSign className="h-3.5 w-3.5" />
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+              <div className="flex items-center gap-1.5 text-xs text-zinc-400">
+                <DollarSign className="h-3.5 w-3.5 text-[#C6F432]" />
                 <span>Estimated Cost</span>
               </div>
-              <p className="mt-1 font-mono text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <p className="mt-1 font-mono text-sm font-semibold text-white">
                 {formattedCost}
               </p>
             </div>
@@ -418,7 +442,7 @@ export default function PromptAgentWorkspace() {
 
           {/* Fixed Tool Steps Timeline */}
           <div className="space-y-2.5">
-            <h3 className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
+            <h3 className="text-xs font-semibold tracking-wide text-zinc-400 uppercase">
               Planned Fixed-Tool Sequence ({activeRun.parsedPlan.steps.length} steps)
             </h3>
 
@@ -428,22 +452,22 @@ export default function PromptAgentWorkspace() {
                 return (
                   <li
                     key={`${step.tool}-${idx}`}
-                    className="flex items-start gap-3 rounded-xl border border-zinc-200/90 bg-zinc-50/40 p-3.5 dark:border-zinc-800 dark:bg-zinc-900/30"
+                    className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5"
                   >
-                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
+                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#121316] text-[#C6F432]">
                       <ToolIcon tool={step.tool} />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                        <span className="text-sm font-semibold text-white">
                           {idx + 1}. {meta?.label ?? step.tool}
                         </span>
-                        <span className="rounded-full bg-zinc-200/70 px-2 py-0.5 font-mono text-[11px] text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                        <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
                           {step.tool}
                         </span>
-                        <span className="text-xs text-zinc-500">{meta?.badge}</span>
+                        <span className="text-xs text-zinc-400">{meta?.badge}</span>
                       </div>
-                      <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+                      <p className="mt-0.5 text-xs text-zinc-400">
                         {step.description}
                       </p>
                     </div>
@@ -455,8 +479,8 @@ export default function PromptAgentWorkspace() {
 
           {/* Human Approval Controls */}
           {activeRun.status === 'AWAITING_APPROVAL' && (
-            <div className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800 dark:bg-zinc-900/60">
-              <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-zinc-400">
                 Review the steps and estimated cost above. Any email outreach will remain in Drafts
                 for separate human review.
               </p>
@@ -465,7 +489,7 @@ export default function PromptAgentWorkspace() {
                   type="button"
                   disabled={isRejecting || isApproving}
                   onClick={handleRejectPlan}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs font-medium text-zinc-800 transition hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/10 disabled:opacity-50"
                 >
                   {isRejecting ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -478,7 +502,7 @@ export default function PromptAgentWorkspace() {
                   type="button"
                   disabled={isApproving || isRejecting}
                   onClick={handleApprovePlan}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
+                  className="btn-lime inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs disabled:opacity-50"
                 >
                   {isApproving ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -532,6 +556,31 @@ export default function PromptAgentWorkspace() {
               {activeRun.executionSummary?.error ?? 'An unexpected error occurred in the worker.'}
             </div>
           )}
+        </section>
+      )}
+
+      {recentRuns.length > 0 && (
+        <section className="glass-card rounded-2xl p-5">
+          <h2 className="mb-3 text-xs font-semibold tracking-wide text-zinc-400 uppercase">
+            Recent Agent Runs ({recentRuns.length})
+          </h2>
+          <div className="divide-y divide-white/10">
+            {recentRuns.slice(0, 8).map((run) => (
+              <button
+                key={run.id}
+                type="button"
+                onClick={() => setActiveRun(run)}
+                className={`flex w-full items-center justify-between gap-4 py-2.5 text-left transition hover:bg-white/[0.04] ${
+                  activeRun?.id === run.id ? 'rounded-lg bg-white/[0.06] px-2' : ''
+                }`}
+              >
+                <span className="truncate text-sm text-zinc-200">
+                  {run.prompt}
+                </span>
+                <StatusBadge status={run.status} />
+              </button>
+            ))}
+          </div>
         </section>
       )}
     </div>

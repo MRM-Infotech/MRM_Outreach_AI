@@ -17,6 +17,9 @@ export interface Lead {
   businessPhone: string | null;
   businessEmail: string | null;
   normalizedEmail: string | null;
+  emailStatus?: 'VALID' | 'INVALID' | 'RISKY' | 'UNKNOWN' | null;
+  emailReasonCode?: string | null;
+  emailSuggestion?: string | null;
   problem: string | null;
   aiSummary: string | null;
   rating: string | null;

@@ -47,6 +47,7 @@ import {
 } from '@/lib/saved-views-api';
 import { ImportCsvDialog } from '@/components/leads/import-csv-dialog';
 import { LeadDetailSheet } from '@/components/leads/lead-detail-sheet';
+import EmailStatusBadge from '@/components/leads/EmailStatusBadge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -525,7 +526,7 @@ export function LeadsManager() {
           <Button
             size="sm"
             onClick={() => openCreateModal()}
-            className="h-8 text-xs bg-blue-600 hover:bg-blue-500 text-white font-medium"
+            className="btn-lime h-8 text-xs font-semibold"
           >
             <Plus className="mr-1.5 h-3.5 w-3.5" /> Add Lead
           </Button>
@@ -584,7 +585,7 @@ export function LeadsManager() {
       </div>
 
       {/* Advanced Multi-Filter Bar */}
-      <Card className="border-neutral-800 bg-neutral-900/80 p-3.5 space-y-3">
+      <Card className="glass-card border-white/10 p-3.5 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {/* Search */}
           <div className="relative">
@@ -722,7 +723,7 @@ export function LeadsManager() {
       </Card>
 
       {/* Main Table */}
-      <Card className="border-neutral-800 bg-neutral-900/80 overflow-hidden">
+      <Card className="glass-card border-white/10 overflow-hidden">
         <div className="overflow-x-auto">
           <Table>
             <TableHeader className="bg-neutral-950/60 border-b border-neutral-800">
@@ -821,15 +822,23 @@ export function LeadsManager() {
                         <TableCell>
                           <div className="space-y-0.5">
                             {lead.businessEmail ? (
-                              <a
-                                href={`mailto:${lead.businessEmail}`}
-                                onClick={(e) => e.stopPropagation()}
-                                className="text-blue-400 hover:underline flex items-center gap-1 truncate max-w-[170px]"
-                              >
-                                <Mail className="h-3 w-3 shrink-0" /> {lead.businessEmail}
-                              </a>
+                              <div className="space-y-1">
+                                <a
+                                  href={`mailto:${lead.businessEmail}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="text-blue-400 hover:underline flex items-center gap-1 truncate max-w-[170px]"
+                                >
+                                  <Mail className="h-3 w-3 shrink-0" /> {lead.businessEmail}
+                                </a>
+                                <EmailStatusBadge
+                                  status={lead.emailStatus}
+                                  reasonCode={lead.emailReasonCode}
+                                  suggestion={lead.emailSuggestion}
+                                  hasEmail={true}
+                                />
+                              </div>
                             ) : (
-                              <span className="text-neutral-600 text-[11px] italic">No email</span>
+                              <EmailStatusBadge status={null} hasEmail={false} />
                             )}
                             {lead.businessPhone && (
                               <div className="text-[11px] text-neutral-400 flex items-center gap-1">

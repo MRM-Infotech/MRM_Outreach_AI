@@ -142,22 +142,22 @@ export default function SettingsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Settings & SMTP</h1>
-          <p className="text-sm text-zinc-500 mt-1">
+          <h1 className="text-3xl font-bold tracking-tight text-white">Settings & SMTP</h1>
+          <p className="text-sm text-zinc-400 mt-1">
             Configure encrypted sending accounts, daily quotas, and delivery parameters.
           </p>
         </div>
 
-        <Button onClick={() => setIsDialogOpen(true)} className="gap-2">
+        <Button onClick={() => setIsDialogOpen(true)} className="btn-lime gap-2">
           <Plus className="h-4 w-4" /> Add Sending Account
         </Button>
       </div>
 
       {/* Security Note Banner */}
-      <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-4 dark:border-blue-950 dark:bg-blue-950/20 flex items-start gap-3">
-        <Shield className="h-5 w-5 text-blue-600 mt-0.5 shrink-0" />
-        <div className="text-xs text-blue-900 dark:text-blue-300 space-y-1">
-          <p className="font-semibold">AES-256-GCM Zero-Exposure Storage</p>
+      <div className="glass-card rounded-xl border-white/10 p-4 flex items-start gap-3">
+        <Shield className="h-5 w-5 text-[#C6F432] mt-0.5 shrink-0" />
+        <div className="text-xs text-zinc-300 space-y-1">
+          <p className="font-semibold text-white">AES-256-GCM Zero-Exposure Storage</p>
           <p>
             All passwords are encrypted before persisting to PostgreSQL. Credentials are never
             exposed in REST responses and are decrypted strictly at transmission runtime.
@@ -166,13 +166,14 @@ export default function SettingsPage() {
       </div>
 
       {/* Accounts Table */}
-      <Card className="border border-zinc-200 shadow-xs overflow-hidden">
-        <CardHeader className="p-4 border-b border-zinc-200">
-          <CardTitle className="text-base font-semibold">Active Sending Accounts</CardTitle>
-          <CardDescription className="text-xs">
+      <Card className="glass-card border-white/10 overflow-hidden">
+        <CardHeader className="p-4 border-b border-white/10">
+          <CardTitle className="text-base font-semibold text-white">Active Sending Accounts</CardTitle>
+          <CardDescription className="text-xs text-zinc-400">
             Manage your SMTP credentials, verify ports, and track today's quota usage.
           </CardDescription>
         </CardHeader>
+        <div className="overflow-x-auto">
         <Table>
           <TableHeader className="bg-zinc-50/50 dark:bg-zinc-900/50">
             <TableRow>
@@ -265,6 +266,7 @@ export default function SettingsPage() {
             )}
           </TableBody>
         </Table>
+        </div>
       </Card>
 
       {/* Privacy & Data Deletion Request Section */}

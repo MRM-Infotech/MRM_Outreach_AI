@@ -235,13 +235,13 @@ export default function CampaignsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Campaigns & Outreach</h1>
-          <p className="text-sm text-zinc-500 mt-1">
+          <h1 className="text-3xl font-bold tracking-tight text-white">Campaigns & Outreach</h1>
+          <p className="text-sm text-zinc-400 mt-1">
             Personalize cold outreach emails with AI, review drafts, and dispatch safely with anti-spam suppression.
           </p>
         </div>
 
-        <Button onClick={() => setIsNewOpen(true)} className="gap-2">
+        <Button onClick={() => setIsNewOpen(true)} className="btn-lime gap-2">
           <Plus className="h-4 w-4" /> New Campaign
         </Button>
       </div>

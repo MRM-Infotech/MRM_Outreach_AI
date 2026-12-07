@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { readSheet } from 'read-excel-file/browser';
 import {
   AlertTriangle,
@@ -34,6 +34,13 @@ interface ExportJobResponse {
   exportId: string;
   status: string;
   downloadUrl: string;
+}
+
+interface SavedTemplateSummary {
+  id: string;
+  name: string;
+  headers: string[];
+  columnMapping: Record<string, string | null>;
 }
 
 const MAX_TEMPLATE_FILE_BYTES = 2 * 1024 * 1024; // 2 MB client guard
@@ -92,6 +99,7 @@ export default function TemplateMapperStudio() {
   );
 
   // Saved template & async feedback state
+  const [savedTemplates, setSavedTemplates] = useState<SavedTemplateSummary[]>([]);
   const [savedTemplateId, setSavedTemplateId] = useState<string | null>(null);
   const [exportResult, setExportResult] = useState<ExportJobResponse | null>(null);
   const [isParsingFile, setIsParsingFile] = useState(false);
@@ -99,6 +107,39 @@ export default function TemplateMapperStudio() {
   const [isExporting, setIsExporting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/templates`, { credentials: 'include' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const list: SavedTemplateSummary[] = Array.isArray(data)
+          ? data
+          : (data?.templates ?? data?.data ?? []);
+        if (!cancelled) setSavedTemplates(list);
+      } catch {
+        // Keep default template rows if API is unavailable
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleSelectSavedTemplate = (tpl: SavedTemplateSummary) => {
+    const mappedRows = (tpl.headers ?? []).map((header) =>
+      createRow(header, tpl.columnMapping?.[header] ?? null),
+    );
+    if (mappedRows.length === 0) return;
+    setTemplateName(tpl.name);
+    setRows(mappedRows);
+    setSavedTemplateId(tpl.id);
+    setExportResult(null);
+    setErrorMessage(null);
+    setSuccessMessage(`Loaded saved template "${tpl.name}".`);
+  };
 
   const stats = useMemo(() => {
     const mapped = rows.filter((r) => Boolean(r.mappedField)).length;
@@ -319,18 +360,18 @@ export default function TemplateMapperStudio() {
     : null;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-6xl space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 border-b border-zinc-200 pb-6 sm:flex-row sm:items-end sm:justify-between dark:border-zinc-800">
+      <div className="flex flex-col gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs font-medium text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
-            <FileSpreadsheet className="h-3.5 w-3.5" />
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-zinc-300">
+            <FileSpreadsheet className="h-3.5 w-3.5 text-[#C6F432]" />
             <span>Template-Based Collection &amp; XLSX Export</span>
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+          <h1 className="text-2xl font-semibold tracking-tight text-white">
             Column Template Mapper
           </h1>
-          <p className="max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
+          <p className="max-w-2xl text-sm text-zinc-400">
             Upload a sample spreadsheet or define your own columns. Supported fields enrich from
             traceable sources; unsupported custom columns remain blank and are clearly flagged.
           </p>
@@ -349,7 +390,7 @@ export default function TemplateMapperStudio() {
             type="button"
             disabled={isParsingFile}
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-sm font-medium text-zinc-800 shadow-xs transition hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-900"
+            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm font-medium text-zinc-200 transition hover:bg-white/10 disabled:opacity-50"
           >
             {isParsingFile ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -363,7 +404,7 @@ export default function TemplateMapperStudio() {
             type="button"
             disabled={isSaving || rows.length === 0}
             onClick={handleSaveTemplate}
-            className="inline-flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-100 px-3.5 py-2 text-sm font-medium text-zinc-900 transition hover:bg-zinc-200/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.06] px-3.5 py-2 text-sm font-medium text-white transition hover:bg-white/10 disabled:opacity-50"
           >
             {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Save Template
@@ -373,7 +414,7 @@ export default function TemplateMapperStudio() {
             type="button"
             disabled={isExporting || rows.length === 0}
             onClick={handleQueueExport}
-            className="inline-flex items-center gap-2 rounded-lg bg-zinc-950 px-4 py-2 text-sm font-medium text-white shadow-xs transition hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+            className="btn-lime inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm disabled:opacity-50"
           >
             {isExporting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -417,15 +458,38 @@ export default function TemplateMapperStudio() {
         </div>
       )}
 
+      {savedTemplates.length > 0 && (
+        <div className="glass-card flex flex-wrap items-center gap-2 rounded-xl px-4 py-2.5 text-xs">
+          <span className="font-medium text-zinc-400">Saved Templates:</span>
+          {savedTemplates.map((tpl) => {
+            const active = savedTemplateId === tpl.id;
+            return (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => handleSelectSavedTemplate(tpl)}
+                className={`rounded-full px-3 py-1 font-medium transition ${
+                  active
+                    ? 'bg-[#C6F432] text-[#0B0B0C] font-semibold'
+                    : 'border border-white/10 bg-white/[0.04] text-zinc-200 hover:bg-white/10'
+                }`}
+              >
+                {tpl.name} ({tpl.headers?.length ?? 0} cols)
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Main Split Workspace */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Mapping Table */}
-        <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs lg:col-span-8 dark:border-zinc-800 dark:bg-zinc-950">
+        <section className="glass-card space-y-4 rounded-2xl p-5 lg:col-span-8">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="w-full max-w-sm">
               <label
                 htmlFor="template-name"
-                className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400"
+                className="mb-1 block text-xs font-medium text-zinc-400"
               >
                 Template Name
               </label>
@@ -439,7 +503,7 @@ export default function TemplateMapperStudio() {
                 }}
                 maxLength={150}
                 placeholder="e.g. Dhaka Restaurants Sheet"
-                className="w-full rounded-lg border border-zinc-200 bg-zinc-50/50 px-3 py-2 text-sm text-zinc-900 outline-none transition focus:border-zinc-900 focus:bg-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400"
+                className="w-full rounded-lg border border-white/10 bg-[#121316] px-3 py-2 text-sm text-white outline-none transition placeholder:text-zinc-500 focus:border-[#C6F432]/60"
               />
             </div>
 
@@ -456,13 +520,13 @@ export default function TemplateMapperStudio() {
           </div>
 
           {/* Column Rows */}
-          <div className="divide-y divide-zinc-100 rounded-xl border border-zinc-200/90 dark:divide-zinc-800/80 dark:border-zinc-800">
+          <div className="divide-y divide-white/10 rounded-xl border border-white/10">
             {rows.map((row, index) => {
               const isMapped = Boolean(row.mappedField);
               return (
                 <div
                   key={row.id}
-                  className="grid grid-cols-1 items-center gap-3 p-3 transition hover:bg-zinc-50/70 sm:grid-cols-12 dark:hover:bg-zinc-900/40"
+                  className="grid grid-cols-1 items-center gap-3 p-3 transition hover:bg-white/[0.03] sm:grid-cols-12"
                 >
                   {/* Order Controls */}
                   <div className="flex items-center gap-1 sm:col-span-2">
@@ -474,7 +538,7 @@ export default function TemplateMapperStudio() {
                       onClick={() => handleMove(index, -1)}
                       disabled={index === 0}
                       aria-label={`Move ${row.header} up`}
-                      className="rounded-md p-1 text-zinc-500 transition hover:bg-zinc-200/70 hover:text-zinc-900 disabled:opacity-30 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                      className="rounded-md p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white disabled:opacity-30"
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
                     </button>
@@ -483,7 +547,7 @@ export default function TemplateMapperStudio() {
                       onClick={() => handleMove(index, 1)}
                       disabled={index === rows.length - 1}
                       aria-label={`Move ${row.header} down`}
-                      className="rounded-md p-1 text-zinc-500 transition hover:bg-zinc-200/70 hover:text-zinc-900 disabled:opacity-30 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                      className="rounded-md p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white disabled:opacity-30"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
                     </button>
@@ -500,7 +564,7 @@ export default function TemplateMapperStudio() {
                       value={row.header}
                       maxLength={100}
                       onChange={(e) => handleHeaderRename(row.id, e.target.value)}
-                      className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm font-medium text-zinc-900 outline-none focus:border-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                      className="w-full rounded-lg border border-white/10 bg-[#121316] px-2.5 py-1.5 text-sm font-medium text-white outline-none focus:border-[#C6F432]/60"
                     />
                   </div>
 
@@ -513,7 +577,7 @@ export default function TemplateMapperStudio() {
                       id={`field-${row.id}`}
                       value={row.mappedField ?? ''}
                       onChange={(e) => handleMappingChange(row.id, e.target.value)}
-                      className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm text-zinc-800 outline-none focus:border-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+                      className="w-full rounded-lg border border-white/10 bg-[#121316] px-2.5 py-1.5 text-sm text-zinc-200 outline-none focus:border-[#C6F432]/60"
                     >
                       <option value="">-- Unsupported (Export Blank) --</option>
                       {SUPPORTED_FIELDS.map((field) => (
@@ -529,8 +593,8 @@ export default function TemplateMapperStudio() {
                     <span
                       className={
                         isMapped
-                          ? 'rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-                          : 'rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                          ? 'rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300 ring-1 ring-emerald-500/30'
+                          : 'rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300 ring-1 ring-amber-500/30'
                       }
                     >
                       {isMapped ? 'Mapped' : 'Blank'}
@@ -539,7 +603,7 @@ export default function TemplateMapperStudio() {
                       type="button"
                       onClick={() => handleRemove(row.id)}
                       aria-label={`Remove column ${row.header}`}
-                      className="rounded-md p-1.5 text-zinc-400 transition hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-400"
+                      className="rounded-md p-1.5 text-zinc-400 transition hover:bg-red-500/15 hover:text-red-400"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -561,11 +625,11 @@ export default function TemplateMapperStudio() {
               onChange={(e) => setNewColumnHeader(e.target.value)}
               maxLength={100}
               placeholder="Add column header (e.g. Website, Owner Notes)..."
-              className="flex-1 rounded-lg border border-zinc-200 bg-zinc-50/50 px-3 py-2 text-sm text-zinc-900 outline-none focus:border-zinc-900 focus:bg-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+              className="flex-1 rounded-lg border border-white/10 bg-[#121316] px-3 py-2 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-[#C6F432]/60"
             />
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-900 transition hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.06] px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10"
             >
               <Plus className="h-4 w-4" />
               Add Column
@@ -575,9 +639,9 @@ export default function TemplateMapperStudio() {
 
         {/* Right: Export Filters & Policy Notice */}
         <aside className="space-y-4 lg:col-span-4">
-          <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-950">
-            <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              <SlidersHorizontal className="h-4 w-4 text-zinc-500" />
+          <div className="glass-card rounded-2xl p-5">
+            <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-white">
+              <SlidersHorizontal className="h-4 w-4 text-[#C6F432]" />
               <h2>Pre-Export Filters</h2>
             </div>
 
@@ -590,10 +654,10 @@ export default function TemplateMapperStudio() {
                   className="mt-0.5 h-4 w-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900"
                 />
                 <span>
-                  <span className="block font-medium text-zinc-900 dark:text-zinc-100">
+                  <span className="block font-medium text-white">
                     Valid emails only
                   </span>
-                  <span className="block text-xs text-zinc-500">
+                  <span className="block text-xs text-zinc-400">
                     Include only leads marked VALID by four-state email analysis.
                   </span>
                 </span>
@@ -604,13 +668,13 @@ export default function TemplateMapperStudio() {
                   type="checkbox"
                   checked={noWebsiteOnly}
                   onChange={(e) => setNoWebsiteOnly(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900"
+                  className="mt-0.5 h-4 w-4 rounded border-white/20 bg-[#121316] text-[#C6F432] focus:ring-[#C6F432]"
                 />
                 <span>
-                  <span className="block font-medium text-zinc-900 dark:text-zinc-100">
+                  <span className="block font-medium text-white">
                     No-website businesses only
                   </span>
-                  <span className="block text-xs text-zinc-500">
+                  <span className="block text-xs text-zinc-400">
                     Target businesses missing a website for web design outreach.
                   </span>
                 </span>
@@ -619,7 +683,7 @@ export default function TemplateMapperStudio() {
               <div className="pt-1">
                 <label
                   htmlFor="lead-status-filter"
-                  className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400"
+                  className="mb-1 block text-xs font-medium text-zinc-400"
                 >
                   Lead Lifecycle Status
                 </label>
@@ -629,7 +693,7 @@ export default function TemplateMapperStudio() {
                   onChange={(e) =>
                     setLeadStatusFilter(e.target.value as '' | 'NEW' | 'QUALIFIED' | 'EXCLUDED')
                   }
-                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-800 outline-none focus:border-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+                  className="w-full rounded-lg border border-white/10 bg-[#121316] px-3 py-2 text-sm text-zinc-200 outline-none focus:border-[#C6F432]/60"
                 >
                   <option value="">All statuses</option>
                   <option value="NEW">NEW</option>
@@ -640,8 +704,8 @@ export default function TemplateMapperStudio() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-zinc-200 bg-zinc-50/70 p-5 text-xs leading-relaxed text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900/50 dark:text-zinc-400">
-            <p className="mb-1.5 font-semibold text-zinc-900 dark:text-zinc-100">
+          <div className="glass-card rounded-2xl p-5 text-xs leading-relaxed text-zinc-400">
+            <p className="mb-1.5 font-semibold text-white">
               Export Safeguards (v1.1)
             </p>
             <ul className="list-disc space-y-1 pl-4">
@@ -655,11 +719,11 @@ export default function TemplateMapperStudio() {
       </div>
 
       {/* Bottom: Live Sample Mapping Preview */}
-      <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-950">
+      <section className="glass-card rounded-2xl p-5">
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Table2 className="h-4 w-4 text-zinc-500" />
-            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+            <Table2 className="h-4 w-4 text-[#C6F432]" />
+            <h2 className="text-sm font-semibold text-white">
               XLSX Output Preview (Sample Row)
             </h2>
           </div>

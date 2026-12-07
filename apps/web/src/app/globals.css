@@ -1,8 +1,18 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #0b0b0c;
+  --foreground: #ffffff;
+  --bg-canvas: #0b0b0c;
+  --bg-surface: #121316;
+  --text-primary: #ffffff;
+  --text-muted: #a1a1aa;
+  --accent-lime: #c6f432;
+  --accent-lime-hover: #d7fa5c;
+  --glass-bg: rgba(255, 255, 255, 0.035);
+  --glass-bg-hover: rgba(255, 255, 255, 0.06);
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --glass-highlight: rgba(255, 255, 255, 0.16);
 }
 
 @theme inline {
@@ -12,15 +22,97 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  color-scheme: dark;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+/* Frosted Glass Card */
+.glass-card {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.055) 0%,
+    rgba(255, 255, 255, 0.025) 100%
+  );
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-highlight),
+    0 20px 40px -24px rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.glass-card-interactive {
+  transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
+}
+
+.glass-card-interactive:hover {
+  border-color: rgba(198, 244, 50, 0.35);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.075) 0%,
+    rgba(255, 255, 255, 0.035) 100%
+  );
+  transform: translateY(-1px);
+}
+
+/* Primary 10% Accent Button */
+.btn-lime {
+  background-color: var(--accent-lime);
+  color: #0b0b0c;
+  font-weight: 600;
+  box-shadow: 0 0 24px -6px rgba(198, 244, 50, 0.5);
+  transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.btn-lime:hover:not(:disabled) {
+  background-color: var(--accent-lime-hover);
+  box-shadow: 0 0 32px -4px rgba(198, 244, 50, 0.65);
+}
+
+.btn-lime:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+/* Subtle Fluid Ambient Orbs */
+@keyframes liquidDriftA {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(48px, 32px, 0) scale(1.08);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@keyframes liquidDriftB {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-44px, -28px, 0) scale(1.1);
+  }
+}
+
+.liquid-orb-lime {
+  background: radial-gradient(circle, rgba(198, 244, 50, 0.14) 0%, rgba(198, 244, 50, 0) 70%);
+  filter: blur(70px);
+  animation: liquidDriftA 18s ease-in-out infinite;
+}
+
+.liquid-orb-cool {
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.1) 0%, rgba(56, 189, 248, 0) 70%);
+  filter: blur(80px);
+  animation: liquidDriftB 22s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-orb-lime,
+  .liquid-orb-cool {
+    animation: none;
+  }
 }

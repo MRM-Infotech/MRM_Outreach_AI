@@ -2,271 +2,267 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { getDashboardOverview, DashboardOverview } from '@/lib/dashboard-api';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import {
-  Users,
-  CheckCircle2,
-  Send,
-  MailCheck,
-  TrendingUp,
-  FileSpreadsheet,
-  PlusCircle,
-  Clock,
-  ArrowRight,
   Activity,
-  Layers,
+  ArrowRight,
+  Bot,
+  CheckCircle2,
+  FileSpreadsheet,
+  MailCheck,
+  ShieldAlert,
+  Users,
 } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  Cell,
-} from 'recharts';
+import { GlassCard, MetricTile } from '@/components/ui/GlassCard';
 
-const STAGE_COLORS: Record<string, string> = {
-  New: '#60a5fa',
-  Qualified: '#a78bfa',
-  Contacted: '#f59e0b',
-  Replied: '#10b981',
-  Converted: '#22c55e',
-};
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(
+  /\/$/,
+  '',
+);
+const ROOT_BASE = API_BASE.replace(/\/api$/, '');
+
+interface LeadRow {
+  id: string;
+  businessName?: string | null;
+  city?: string | null;
+  email?: string | null;
+  businessEmail?: string | null;
+  emailStatus?: 'VALID' | 'INVALID' | 'RISKY' | 'UNKNOWN' | null;
+  website?: string | null;
+  websiteUrl?: string | null;
+}
+
+interface AgentRunSummary {
+  id: string;
+  prompt: string;
+  status: string;
+}
+
+interface ReadinessPayload {
+  status?: string;
+  checks?: {
+    database?: string;
+    redis?: string;
+    worker?: string;
+  };
+}
 
 export default function DashboardOverviewPage() {
-  const [data, setData] = useState<DashboardOverview | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [leads, setLeads] = useState<LeadRow[]>([]);
+  const [totalLeadsCount, setTotalLeadsCount] = useState<number>(0);
+  const [templateCount, setTemplateCount] = useState(0);
+  const [runs, setRuns] = useState<AgentRunSummary[]>([]);
+  const [readiness, setReadiness] = useState<ReadinessPayload | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    async function loadData() {
+    let cancelled = false;
+
+    async function load() {
       try {
-        setIsLoading(true);
-        const res = await getDashboardOverview();
-        setData(res);
-      } catch {
-        setData(null);
+        const [leadsRes, tplRes, runsRes, readyRes] = await Promise.allSettled([
+          fetch(`${API_BASE}/leads?limit=100`, { credentials: 'include' }),
+          fetch(`${API_BASE}/templates`, { credentials: 'include' }),
+          fetch(`${API_BASE}/agent/runs`, { credentials: 'include' }),
+          fetch(`${ROOT_BASE}/readyz`),
+        ]);
+
+        if (cancelled) return;
+
+        if (leadsRes.status === 'fulfilled' && leadsRes.value.ok) {
+          const data = await leadsRes.value.json();
+          const list: LeadRow[] = Array.isArray(data)
+            ? data
+            : (data?.leads ?? data?.data ?? []);
+          setLeads(list);
+          setTotalLeadsCount(
+            typeof data?.meta?.total === 'number' ? data.meta.total : list.length,
+          );
+        }
+
+        if (tplRes.status === 'fulfilled' && tplRes.value.ok) {
+          const data = await tplRes.value.json();
+          const list = Array.isArray(data) ? data : (data?.templates ?? data?.data ?? []);
+          setTemplateCount(list.length);
+        }
+
+        if (runsRes.status === 'fulfilled' && runsRes.value.ok) {
+          const data = await runsRes.value.json();
+          const list = Array.isArray(data)
+            ? data
+            : (data?.runs ?? data?.agentRuns ?? data?.data ?? []);
+          setRuns(list);
+        }
+
+        if (readyRes.status === 'fulfilled') {
+          const data = await readyRes.value.json().catch(() => null);
+          setReadiness(data);
+        }
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
-    loadData();
+
+    load();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const kpis = data?.kpis || {
-    totalLeads: 0,
-    newLeads: 0,
-    qualifiedLeads: 0,
-    contactedLeads: 0,
-    repliedLeads: 0,
-    convertedLeads: 0,
-    totalCampaigns: 0,
-    emailsSent: 0,
-    emailsOpened: 0,
-    openRate: 0,
-  };
+  const validEmails = leads.filter((l) => l.emailStatus === 'VALID').length;
+  const noWebsiteCount = leads.filter((l) => !l.websiteUrl && !l.website).length;
+  const pendingApprovals = runs.filter((r) => r.status === 'AWAITING_APPROVAL').length;
 
   return (
-    <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-neutral-100">Overview</h1>
-          <p className="text-sm text-neutral-400">
-            Real-time performance snapshot of leads, campaigns, and delivery metrics.
+    <div className="mx-auto w-full max-w-6xl space-y-6">
+      {/* Hero Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1.5">
+          <p className="font-mono text-xs tracking-widest text-[#C6F432] uppercase">
+            Command Center
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+            Lead Intelligence &amp; Safe Outreach
+          </h1>
+          <p className="max-w-2xl text-sm text-zinc-400">
+            Collect traceable local business leads, validate emails across four states, export
+            formula-safe XLSX sheets, and approve bounded AI plans before execution.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <Link href="/leads">
-            <Button variant="outline" size="sm" className="border-neutral-800 bg-neutral-900 text-neutral-200 hover:bg-neutral-800">
-              <FileSpreadsheet className="mr-2 h-4 w-4 text-blue-400" />
-              Import CSV
-            </Button>
-          </Link>
-          <Link href="/campaigns">
-            <Button size="sm" className="bg-blue-600 hover:bg-blue-500 text-white">
-              <PlusCircle className="mr-2 h-4 w-4" />
-              New Campaign
-            </Button>
-          </Link>
-        </div>
+
+        <Link
+          href="/agent"
+          className="btn-lime inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm"
+        >
+          <Bot className="h-4 w-4" />
+          New Agent Plan
+        </Link>
       </div>
 
-      {/* 6 KPI Cards Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        <Card className="border-neutral-800 bg-neutral-900/80 p-4">
-          <div className="flex items-center justify-between text-neutral-400 text-xs font-medium">
-            <span>Total Leads</span>
-            <Users className="h-4 w-4 text-neutral-500" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-neutral-100">{kpis.totalLeads}</div>
-          <div className="text-[11px] text-neutral-500 mt-1">Across all pipelines</div>
-        </Card>
-
-        <Card className="border-neutral-800 bg-neutral-900/80 p-4">
-          <div className="flex items-center justify-between text-neutral-400 text-xs font-medium">
-            <span>Qualified</span>
-            <CheckCircle2 className="h-4 w-4 text-purple-400" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-neutral-100">{kpis.qualifiedLeads}</div>
-          <div className="text-[11px] text-neutral-500 mt-1">Ready for outreach</div>
-        </Card>
-
-        <Card className="border-neutral-800 bg-neutral-900/80 p-4">
-          <div className="flex items-center justify-between text-neutral-400 text-xs font-medium">
-            <span>Contacted</span>
-            <Send className="h-4 w-4 text-amber-400" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-neutral-100">{kpis.contactedLeads}</div>
-          <div className="text-[11px] text-neutral-500 mt-1">Pitch delivered</div>
-        </Card>
-
-        <Card className="border-neutral-800 bg-neutral-900/80 p-4">
-          <div className="flex items-center justify-between text-neutral-400 text-xs font-medium">
-            <span>Emails Sent</span>
-            <MailCheck className="h-4 w-4 text-blue-400" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-neutral-100">{kpis.emailsSent}</div>
-          <div className="text-[11px] text-neutral-500 mt-1">From active campaigns</div>
-        </Card>
-
-        <Card className="border-neutral-800 bg-neutral-900/80 p-4">
-          <div className="flex items-center justify-between text-neutral-400 text-xs font-medium">
-            <span>Open Rate</span>
-            <TrendingUp className="h-4 w-4 text-emerald-400" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-neutral-100">{kpis.openRate}%</div>
-          <div className="text-[11px] text-neutral-500 mt-1">{kpis.emailsOpened} emails opened</div>
-        </Card>
-
-        <Card className="border-neutral-800 bg-neutral-900/80 p-4">
-          <div className="flex items-center justify-between text-neutral-400 text-xs font-medium">
-            <span>Converted</span>
-            <Activity className="h-4 w-4 text-green-400" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-neutral-100">{kpis.convertedLeads}</div>
-          <div className="text-[11px] text-neutral-500 mt-1">Won opportunities</div>
-        </Card>
+      {/* KPI Bento Grid */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricTile
+          label="Total Leads"
+          value={loading ? '—' : totalLeadsCount}
+          hint={`${noWebsiteCount} missing a website`}
+          icon={<Users className="h-5 w-5" />}
+        />
+        <MetricTile
+          label="Valid Emails"
+          value={loading ? '—' : validEmails}
+          hint="Eligible for human-reviewed drafts"
+          icon={<MailCheck className="h-5 w-5" />}
+          accent
+        />
+        <MetricTile
+          label="Saved Templates"
+          value={loading ? '—' : templateCount}
+          hint="Exact header order + formula safety"
+          icon={<FileSpreadsheet className="h-5 w-5" />}
+        />
+        <MetricTile
+          label="Pending Approvals"
+          value={loading ? '—' : pendingApprovals}
+          hint={`${runs.length} total agent runs`}
+          icon={<ShieldAlert className="h-5 w-5" />}
+        />
       </div>
 
-      {/* Main Section: Pipeline Chart & Activity Feed */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Cols: Pipeline Breakdown Bar Chart */}
-        <Card className="lg:col-span-2 border-neutral-800 bg-neutral-900/80">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <div>
-              <CardTitle className="text-base font-semibold text-neutral-100 flex items-center gap-2">
-                <Layers className="h-4 w-4 text-blue-400" />
-                Pipeline Stage Distribution
-              </CardTitle>
-              <CardDescription className="text-xs text-neutral-400">
-                Number of prospects in each sales conversion phase
-              </CardDescription>
-            </div>
-            <Link href="/pipeline">
-              <Button variant="ghost" size="sm" className="text-xs text-neutral-400 hover:text-white">
-                View Kanban <ArrowRight className="ml-1 h-3.5 w-3.5" />
-              </Button>
+      {/* Lower Split: Pending Agent Plans & Live Service Health */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Recent Agent Runs */}
+        <GlassCard padding="lg" className="space-y-4 lg:col-span-7">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-white">Recent AI Agent Plans</h2>
+            <Link
+              href="/agent"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#C6F432] hover:underline"
+            >
+              Open Agent
+              <ArrowRight className="h-3.5 w-3.5" />
             </Link>
-          </CardHeader>
-          <CardContent className="pt-4">
-            <div className="h-[280px] w-full">
-              {isLoading ? (
-                <div className="flex h-full items-center justify-center text-sm text-neutral-500">
-                  Loading metrics...
-                </div>
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={data?.pipelineChart || []}
-                    margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-                  >
-                    <XAxis
-                      dataKey="stage"
-                      stroke="#737373"
-                      fontSize={12}
-                      tickLine={false}
-                      axisLine={{ stroke: '#262626' }}
-                    />
-                    <YAxis
-                      stroke="#737373"
-                      fontSize={12}
-                      tickLine={false}
-                      axisLine={{ stroke: '#262626' }}
-                      allowDecimals={false}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#171717',
-                        borderColor: '#262626',
-                        borderRadius: '8px',
-                        color: '#f5f5f5',
-                        fontSize: '12px',
-                      }}
-                      itemStyle={{ color: '#60a5fa' }}
-                    />
-                    <Bar dataKey="count" radius={[4, 4, 0, 0]}>
-                      {(data?.pipelineChart || []).map((entry, index) => (
-                        <Cell
-                          key={`cell-${index}`}
-                          fill={STAGE_COLORS[entry.stage] || '#60a5fa'}
-                        />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+          </div>
 
-        {/* Right 1 Col: Recent Activity Timeline */}
-        <Card className="border-neutral-800 bg-neutral-900/80">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base font-semibold text-neutral-100 flex items-center gap-2">
-              <Clock className="h-4 w-4 text-blue-400" />
-              Recent Activities
-            </CardTitle>
-            <CardDescription className="text-xs text-neutral-400">
-              Live audit events & stage progressions
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-2">
-            {isLoading ? (
-              <div className="py-12 text-center text-sm text-neutral-500">Loading activity feed...</div>
-            ) : !data?.recentActivities?.length ? (
-              <div className="py-12 text-center">
-                <Clock className="mx-auto h-8 w-8 text-neutral-600 mb-2" />
-                <p className="text-sm text-neutral-400">No activity logged yet</p>
-                <p className="text-xs text-neutral-500 mt-0.5">Move leads in Pipeline to see live logs</p>
-              </div>
-            ) : (
-              <div className="space-y-3.5 max-h-[300px] overflow-y-auto pr-1">
-                {data.recentActivities.map((act) => (
-                  <div key={act.id} className="flex items-start gap-3 text-xs border-b border-neutral-800/60 pb-2.5 last:border-0">
-                    <div className="mt-0.5 h-2 w-2 rounded-full bg-blue-500 shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-neutral-200 truncate">{act.title}</p>
-                      {act.lead && (
-                        <p className="text-[11px] text-neutral-400 truncate">
-                          Lead: <span className="text-neutral-300">{act.lead.businessName}</span>
-                        </p>
-                      )}
-                      {act.description && (
-                        <p className="text-[11px] text-neutral-500 truncate mt-0.5">{act.description}</p>
-                      )}
-                    </div>
-                    <span className="text-[10px] text-neutral-500 shrink-0 whitespace-nowrap">
-                      {new Date(act.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+          {runs.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-zinc-400">
+              No agent plans yet. Start a plain-language search from the AI Lead Agent.
+            </div>
+          ) : (
+            <div className="divide-y divide-white/10">
+              {runs.slice(0, 4).map((run) => (
+                <Link
+                  key={run.id}
+                  href="/agent"
+                  className="flex items-center justify-between gap-4 py-3 transition hover:opacity-90"
+                >
+                  <p className="truncate text-sm text-zinc-200">{run.prompt}</p>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ${
+                      run.status === 'AWAITING_APPROVAL'
+                        ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30'
+                        : run.status === 'COMPLETED'
+                          ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
+                          : 'bg-white/10 text-zinc-300'
+                    }`}
+                  >
+                    {run.status.replace(/_/g, ' ')}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </GlassCard>
+
+        {/* System Readiness & Quick Links */}
+        <GlassCard padding="lg" className="space-y-5 lg:col-span-5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Activity className="h-4 w-4 text-[#C6F432]" />
+              <h2 className="text-sm font-semibold text-white">System Readiness</h2>
+            </div>
+            <span className="font-mono text-xs text-zinc-400">/readyz</span>
+          </div>
+
+          <div className="space-y-2.5 text-sm">
+            {[
+              { name: 'Neon PostgreSQL (RLS)', state: readiness?.checks?.database },
+              { name: 'BullMQ Redis Queue', state: readiness?.checks?.redis },
+              { name: 'Python FastAPI Worker', state: readiness?.checks?.worker },
+            ].map((svc) => {
+              const ok = svc.state === 'ok';
+              return (
+                <div
+                  key={svc.name}
+                  className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5"
+                >
+                  <span className="text-zinc-200">{svc.name}</span>
+                  <span
+                    className={`inline-flex items-center gap-1.5 font-mono text-xs ${
+                      ok ? 'text-emerald-400' : 'text-amber-400'
+                    }`}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {svc.state ?? 'offline'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <Link
+              href="/leads"
+              className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-center text-xs font-medium text-white transition hover:border-[#C6F432]/40 hover:bg-white/[0.07]"
+            >
+              Inspect Leads
+            </Link>
+            <Link
+              href="/templates"
+              className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-center text-xs font-medium text-white transition hover:border-[#C6F432]/40 hover:bg-white/[0.07]"
+            >
+              Map XLSX Template
+            </Link>
+          </div>
+        </GlassCard>
       </div>
     </div>
   );
