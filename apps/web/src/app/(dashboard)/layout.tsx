@@ -67,14 +67,7 @@ export default function DashboardLayout({
   return (
     <>
       <CommandMenu open={commandMenuOpen} onOpenChange={setCommandMenuOpen} />
-      <AppShell
-        currentUser={currentUser}
-        currentOrg={currentOrg}
-        sessionExpired={sessionExpired}
-        onOpenCommandMenu={() => setCommandMenuOpen(true)}
-        onLogout={handleLogout}
-        footer={<SiteFooter />}
-      >
+      <AppShell>
         {children}
       </AppShell>
     </>

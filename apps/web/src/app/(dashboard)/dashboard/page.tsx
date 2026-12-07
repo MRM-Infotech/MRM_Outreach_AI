@@ -60,15 +60,15 @@ export default function DashboardOverviewPage() {
     async function load() {
       try {
         const [leadsRes, tplRes, runsRes, readyRes] = await Promise.allSettled([
-          fetch(`${API_BASE}/leads?limit=100`, { credentials: 'include' }),
-          fetch(`${API_BASE}/templates`, { credentials: 'include' }),
-          fetch(`${API_BASE}/agent/runs`, { credentials: 'include' }),
-          fetch(`${ROOT_BASE}/readyz`),
+          fetch(`${API_BASE}/leads?limit=100`, { credentials: 'include' }).catch(() => null),
+          fetch(`${API_BASE}/templates`, { credentials: 'include' }).catch(() => null),
+          fetch(`${API_BASE}/agent/runs`, { credentials: 'include' }).catch(() => null),
+          fetch(`${ROOT_BASE}/readyz`).catch(() => null),
         ]);
 
         if (cancelled) return;
 
-        if (leadsRes.status === 'fulfilled' && leadsRes.value.ok) {
+        if (leadsRes.status === 'fulfilled' && leadsRes.value?.ok) {
           const data = await leadsRes.value.json();
           const list: LeadRow[] = Array.isArray(data)
             ? data
@@ -79,13 +79,13 @@ export default function DashboardOverviewPage() {
           );
         }
 
-        if (tplRes.status === 'fulfilled' && tplRes.value.ok) {
+        if (tplRes.status === 'fulfilled' && tplRes.value?.ok) {
           const data = await tplRes.value.json();
           const list = Array.isArray(data) ? data : (data?.templates ?? data?.data ?? []);
           setTemplateCount(list.length);
         }
 
-        if (runsRes.status === 'fulfilled' && runsRes.value.ok) {
+        if (runsRes.status === 'fulfilled' && runsRes.value?.ok) {
           const data = await runsRes.value.json();
           const list = Array.isArray(data)
             ? data
@@ -93,7 +93,7 @@ export default function DashboardOverviewPage() {
           setRuns(list);
         }
 
-        if (readyRes.status === 'fulfilled') {
+        if (readyRes.status === 'fulfilled' && readyRes.value) {
           const data = await readyRes.value.json().catch(() => null);
           setReadiness(data);
         }

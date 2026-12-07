@@ -1,41 +1,39 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import { Toaster } from "sonner";
-import { Providers } from "@/lib/providers";
-import { CookieConsentBanner } from "@/components/layout/cookie-consent-banner";
-import "./globals.css";
+import type { Metadata } from 'next';
+import { Radio_Canada_Big, Red_Hat_Mono, Red_Hat_Text } from 'next/font/google';
+import './globals.css';
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+const redHatText = Red_Hat_Text({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  variable: '--font-headline',
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+const radioCanadaBig = Radio_Canada_Big({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-body',
+});
+
+const redHatMono = Red_Hat_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500'],
+  variable: '--font-mono',
 });
 
 export const metadata: Metadata = {
-  title: {
-    default: "MRM Outreach AI — B2B Lead Intelligence & Smart Outreach",
-    template: "%s | MRM Outreach AI",
-  },
+  title: 'MRM Outreach AI — Lead Generation & Safe Outreach',
   description:
-    "AI-powered B2B lead collection, website audit intelligence, and compliant email outreach platform by MRM InfoTech.",
+    'Traceable B2B lead discovery, 4-state email analysis, formula-safe XLSX exports, and bounded AI outreach.',
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} dark h-full bg-[#0B0B0C] text-white antialiased`}
+      className={`${redHatText.variable} ${radioCanadaBig.variable} ${redHatMono.variable}`}
     >
-      <body className="min-h-full flex flex-col bg-[#0B0B0C] text-white antialiased overflow-x-hidden">
-        <Providers>
-          {children}
-          <Toaster richColors position="top-right" />
-          <CookieConsentBanner />
-        </Providers>
+      <body className="bg-[#F8F7FC] font-sans text-[#1B1B24] antialiased">
+        {children}
       </body>
     </html>
   );

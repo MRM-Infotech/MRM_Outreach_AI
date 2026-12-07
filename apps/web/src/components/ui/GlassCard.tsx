@@ -21,8 +21,8 @@ export function GlassCard({
 }: GlassCardProps) {
   return (
     <div
-      className={`glass-card rounded-2xl ${PADDING_MAP[padding]} ${
-        interactive ? 'glass-card-interactive' : ''
+      className={`rounded-xl border border-[#E3E0F4] bg-white shadow-xs ${PADDING_MAP[padding]} ${
+        interactive ? 'transition-colors hover:border-[#3525CD]/30 hover:bg-[#F5F2FF]/40' : ''
       } ${className}`}
       {...rest}
     >
