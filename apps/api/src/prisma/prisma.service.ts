@@ -10,12 +10,20 @@ import {
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
+  constructor() {
+    super({
+      log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
+    });
+  }
+
   async onModuleInit() {
     await this.$connect();
   }
 
   async onModuleDestroy() {
-    await this.$disconnect();
+    if (process.env.VERCEL !== '1') {
+      await this.$disconnect();
+    }
   }
 
   withWorkspace<T>(

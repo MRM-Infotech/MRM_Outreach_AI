@@ -5,10 +5,51 @@ import { IAiProvider, AiAnalysisInput, AiAnalysisOutput } from './ai-provider.in
 @Injectable()
 export class GeminiProvider implements IAiProvider {
   private readonly logger = new Logger(GeminiProvider.name);
-  private readonly apiKey: string;
 
-  constructor(private readonly configService: ConfigService) {
-    this.apiKey = this.configService.get<string>('GEMINI_API_KEY', '');
+  constructor(private readonly configService: ConfigService) {}
+
+  getApiKey(): string {
+    return (
+      process.env.GEMINI_API_KEY?.trim() ||
+      this.configService.get<string>('GEMINI_API_KEY', '').trim()
+    );
+  }
+
+  async generateTextSafely(prompt: string): Promise<string | null> {
+    const apiKey = this.getApiKey();
+    if (!apiKey) {
+      this.logger.warn('GEMINI_API_KEY is not configured; using deterministic fallback.');
+      return null;
+    }
+
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.3 },
+          }),
+        },
+      );
+      if (res.status === 429) {
+        this.logger.warn('Gemini API rate limit (429) reached; falling back gracefully.');
+        return null;
+      }
+      if (!res.ok) {
+        this.logger.warn(`Gemini API returned HTTP ${res.status}; falling back gracefully.`);
+        return null;
+      }
+      const data = (await res.json().catch(() => null)) as any;
+      return data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
+    } catch (err) {
+      this.logger.warn(
+        `Gemini API request failed (${err instanceof Error ? err.message : 'unknown'}); falling back gracefully.`,
+      );
+      return null;
+    }
   }
 
   async analyzeLead(input: AiAnalysisInput): Promise<AiAnalysisOutput> {
