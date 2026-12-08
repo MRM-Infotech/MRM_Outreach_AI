@@ -1,181 +1,191 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { registerUser, saveAuthSession } from '@/lib/auth-api';
-import { getSafeApiErrorMessage } from '@/lib/api';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { AlertCircle, ArrowRight } from 'lucide-react';
+import { authSessionResponseSchema, registerFormSchema } from '@/contracts';
+import { apiRequest } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth-context';
+import { FormField } from '@/components/ui/FormField';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Loader2, Mail, Lock, User, Building, Sparkles } from 'lucide-react';
-import { toast } from 'sonner';
+import { useToast } from '@/components/ui/ToastProvider';
 
-export default function RegisterPage() {
+function RegisterFormInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const { refreshSession } = useAuth();
+  const toast = useToast();
+
+  const inviteToken = searchParams.get('invite') ?? '';
   const [name, setName] = useState('');
-  const [organizationName, setOrganizationName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [fieldError, setFieldError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [organizationName, setOrganizationName] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isLoading) return;
+    if (submitting) return;
+    setFormError(null);
+    setFieldErrors({});
 
-    if (!name.trim()) {
-      setFieldError('Full name is required.');
-      return;
-    }
-    const cleanEmail = email.trim();
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setFieldError('Please enter a valid work email address.');
-      return;
-    }
-    if (password.length < 8) {
-      setFieldError('Password must be at least 8 characters.');
+    const parsed = registerFormSchema.safeParse({ name, email, password, organizationName });
+    if (!parsed.success) {
+      const nextErrs: Record<string, string> = {};
+      for (const issue of parsed.error.issues) {
+        const key = String(issue.path[0] ?? 'form');
+        if (!nextErrs[key]) nextErrs[key] = issue.message;
+      }
+      setFieldErrors(nextErrs);
       return;
     }
 
-    setFieldError(null);
+    setSubmitting(true);
     try {
-      setIsLoading(true);
-      const session = await registerUser(
-        name.trim(),
-        cleanEmail,
-        password,
-        organizationName.trim() || undefined,
-      );
-      saveAuthSession(session);
-      toast.success(`Welcome to MRM Outreach, ${session.user.name}!`);
-      router.push('/dashboard');
-    } catch (err) {
-      const msg = getSafeApiErrorMessage(err, 'Unable to create workspace. Please verify your details.');
-      setFieldError(msg);
-      toast.error(msg);
+      const res = await apiRequest('/auth/register', {
+        method: 'POST',
+        body: {
+          name: parsed.data.name,
+          email: parsed.data.email,
+          password: parsed.data.password,
+          ...(parsed.data.organizationName ? { organizationName: parsed.data.organizationName } : {}),
+          ...(inviteToken ? { inviteToken } : {}),
+        },
+        schema: authSessionResponseSchema,
+      });
+
+      if (!res.ok) {
+        if (res.errorDetail?.fieldErrors) setFieldErrors(res.errorDetail.fieldErrors);
+        setFormError(res.error ?? 'Could not create account.');
+        return;
+      }
+
+      await refreshSession();
+      toast.success(inviteToken ? 'Workspace invitation accepted.' : 'Workspace created.');
+      router.push('/');
     } finally {
-      setIsLoading(false);
+      setSubmitting(false);
     }
   };
 
   return (
-    <Card className="glass-card w-full rounded-2xl border-white/10 text-white shadow-2xl">
-      <CardHeader className="space-y-2 text-center">
-        <Link
-          href="/"
-          className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#C6F432] text-[#0B0B0C] shadow-[0_0_24px_-4px_rgba(198,244,50,0.65)] transition hover:opacity-90"
-          aria-label="MRM Outreach AI Home"
-        >
-          <Sparkles className="h-6 w-6" />
-        </Link>
-        <CardTitle className="text-2xl font-bold tracking-tight text-white">Create Workspace</CardTitle>
-        <CardDescription className="text-zinc-400">
-          Start reaching ideal clients with AI personalization
-        </CardDescription>
-      </CardHeader>
-      <form onSubmit={handleSubmit} noValidate>
-        <CardContent className="space-y-4">
-          {fieldError && (
-            <div
-              role="alert"
-              className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300"
-            >
-              {fieldError}
-            </div>
-          )}
+    <div className="w-full max-w-md space-y-5">
+      <div className="text-center">
+        <h1 className="font-headline text-2xl font-semibold tracking-tight text-[#1B1B24]">
+          {inviteToken ? 'Accept workspace invitation' : 'Create your workspace'}
+        </h1>
+        <p className="mt-1.5 text-sm text-[#464555]">
+          {inviteToken
+            ? 'Set your profile details and password to join the invited workspace.'
+            : 'Start managing leads, audits, and verified outreach in one workspace.'}
+        </p>
+      </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="reg-name" className="text-neutral-300">Full Name</Label>
-            <div className="relative">
-              <User className="absolute left-3 top-3 h-4 w-4 text-neutral-500" aria-hidden="true" />
-              <Input
-                id="reg-name"
-                autoComplete="name"
-                placeholder="Your full name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="pl-9 bg-neutral-950 border-neutral-800 text-neutral-100 placeholder:text-neutral-600 focus-visible:ring-blue-500"
-                required
-              />
-            </div>
+      <div className="rounded-xl border border-[#E3E0F4] bg-white p-6 shadow-xs sm:p-7">
+        {formError && (
+          <div
+            role="alert"
+            className="mb-4 flex items-start gap-2 rounded-lg border border-[#BA1A1A]/30 bg-[#FFDAD6] px-3.5 py-2.5 text-xs text-[#93000A]"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{formError}</span>
           </div>
+        )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="reg-org" className="text-neutral-300">
-              Organization / Company <span className="text-neutral-500 text-xs">(Optional)</span>
-            </Label>
-            <div className="relative">
-              <Building className="absolute left-3 top-3 h-4 w-4 text-neutral-500" aria-hidden="true" />
-              <Input
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          <FormField id="reg-name" label="Full name" error={fieldErrors.name} required>
+            <input
+              id="reg-name"
+              type="text"
+              autoComplete="name"
+              aria-invalid={Boolean(fieldErrors.name)}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Amina Rahman"
+              className="w-full rounded-lg border border-[#E3E0F4] bg-[#F8F7FC] px-3.5 py-2.5 text-sm text-[#1B1B24] focus:border-[#3525CD] focus:bg-white focus:outline-none"
+            />
+          </FormField>
+
+          <FormField id="reg-email" label="Work email" error={fieldErrors.email} required>
+            <input
+              id="reg-email"
+              type="email"
+              autoComplete="email"
+              aria-invalid={Boolean(fieldErrors.email)}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@company.com"
+              className="w-full rounded-lg border border-[#E3E0F4] bg-[#F8F7FC] px-3.5 py-2.5 text-sm text-[#1B1B24] focus:border-[#3525CD] focus:bg-white focus:outline-none"
+            />
+          </FormField>
+
+          {!inviteToken && (
+            <FormField
+              id="reg-org"
+              label="Workspace name"
+              hint="Optional. Defaults to your name."
+              error={fieldErrors.organizationName}
+            >
+              <input
                 id="reg-org"
-                autoComplete="organization"
-                placeholder="Your organization name"
+                type="text"
                 value={organizationName}
                 onChange={(e) => setOrganizationName(e.target.value)}
-                className="pl-9 bg-neutral-950 border-neutral-800 text-neutral-100 placeholder:text-neutral-600 focus-visible:ring-blue-500"
+                placeholder="MRM Infotech"
+                className="w-full rounded-lg border border-[#E3E0F4] bg-[#F8F7FC] px-3.5 py-2.5 text-sm text-[#1B1B24] focus:border-[#3525CD] focus:bg-white focus:outline-none"
               />
-            </div>
-          </div>
+            </FormField>
+          )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="reg-email" className="text-neutral-300">Work Email</Label>
-            <div className="relative">
-              <Mail className="absolute left-3 top-3 h-4 w-4 text-neutral-500" aria-hidden="true" />
-              <Input
-                id="reg-email"
-                type="email"
-                autoComplete="email"
-                placeholder="you@company.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="pl-9 bg-neutral-950 border-neutral-800 text-neutral-100 placeholder:text-neutral-600 focus-visible:ring-blue-500"
-                required
-              />
-            </div>
-          </div>
+          <FormField
+            id="reg-password"
+            label="Password"
+            hint="Use at least 8 characters."
+            error={fieldErrors.password}
+            required
+          >
+            <input
+              id="reg-password"
+              type="password"
+              autoComplete="new-password"
+              aria-invalid={Boolean(fieldErrors.password)}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Minimum 8 characters"
+              className="w-full rounded-lg border border-[#E3E0F4] bg-[#F8F7FC] px-3.5 py-2.5 text-sm text-[#1B1B24] focus:border-[#3525CD] focus:bg-white focus:outline-none"
+            />
+          </FormField>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="reg-password" className="text-neutral-300">Password</Label>
-            <div className="relative">
-              <Lock className="absolute left-3 top-3 h-4 w-4 text-neutral-500" aria-hidden="true" />
-              <Input
-                id="reg-password"
-                type="password"
-                autoComplete="new-password"
-                placeholder="Min. 8 characters"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="pl-9 bg-neutral-950 border-neutral-800 text-neutral-100 placeholder:text-neutral-600 focus-visible:ring-blue-500"
-                required
-              />
-            </div>
-          </div>
-        </CardContent>
-        <CardFooter className="flex flex-col space-y-4">
           <Button
             type="submit"
-            disabled={isLoading}
-            className="btn-lime w-full rounded-xl"
+            variant="primary"
+            loading={submitting}
+            loadingText="Creating workspace..."
+            className="w-full"
           >
-            {isLoading ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Creating workspace...
-              </>
-            ) : (
-              'Create Account'
-            )}
+            <span>{inviteToken ? 'Accept & join' : 'Create workspace'}</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Button>
-          <p className="text-center text-xs text-zinc-400">
-            Already have an account?{' '}
-            <Link href="/login" className="font-medium text-[#C6F432] hover:underline">
-              Sign in
-            </Link>
-          </p>
-        </CardFooter>
-      </form>
-    </Card>
+        </form>
+
+        <div className="mt-5 border-t border-[#E3E0F4] pt-4 text-center text-xs text-[#464555]">
+          Already have an account?{' '}
+          <Link href="/login" className="font-medium text-[#3525CD] hover:underline">
+            Sign in
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={<div className="text-sm text-[#464555]">Loading registration form...</div>}>
+      <RegisterFormInner />
+    </Suspense>
   );
 }
