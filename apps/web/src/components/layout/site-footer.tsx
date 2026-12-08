@@ -1,36 +1,32 @@
-"use client";
-
-import React from "react";
-import Link from "next/link";
+import React from 'react';
+import Link from 'next/link';
+import { PUBLIC_BUSINESS_CONFIG } from '@/lib/env';
 
 export function SiteFooter() {
-  const year = new Date().getFullYear();
-
-  const openCookiePreferences = () => {
-    window.dispatchEvent(new CustomEvent("mrm:open-cookie-settings"));
-  };
+  const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="border-t border-border/60 bg-background/80 px-4 py-4 text-xs text-muted-foreground sm:px-6">
-      <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 sm:flex-row">
-        <p>© {year} MRM InfoTech Ltd. All rights reserved.</p>
-        <nav aria-label="Legal and privacy links" className="flex flex-wrap items-center gap-4">
-          <Link href="/privacy" className="hover:text-foreground transition-colors">
+    <footer className="border-t border-[#E3E0F4] bg-white px-4 py-4 text-xs text-[#464555] sm:px-6">
+      <div className="mx-auto flex w-full max-w-[1440px] flex-col items-start justify-between gap-2 sm:flex-row sm:items-center">
+        <p>
+          &copy; {currentYear} {PUBLIC_BUSINESS_CONFIG.name}. All rights reserved.
+        </p>
+        <nav aria-label="Footer legal links" className="flex flex-wrap items-center gap-4">
+          <Link href="/welcome" className="hover:text-[#3525CD]">
+            Public Site
+          </Link>
+          <Link href="/privacy" className="hover:text-[#3525CD]">
             Privacy Policy
           </Link>
-          <Link href="/terms" className="hover:text-foreground transition-colors">
+          <Link href="/terms" className="hover:text-[#3525CD]">
             Terms of Service
           </Link>
-          <Link href="/settings#data-deletion" className="hover:text-foreground transition-colors">
+          <Link href="/cookies" className="hover:text-[#3525CD]">
+            Cookies
+          </Link>
+          <Link href="/data-deletion" className="hover:text-[#3525CD]">
             Data Deletion
           </Link>
-          <button
-            type="button"
-            onClick={openCookiePreferences}
-            className="hover:text-foreground transition-colors cursor-pointer"
-          >
-            Cookie Settings
-          </button>
         </nav>
       </div>
     </footer>
