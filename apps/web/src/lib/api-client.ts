@@ -350,7 +350,30 @@ export async function apiRequest<T = unknown>(
           const currentPath = validateSafeRedirect(
             `${window.location.pathname}${window.location.search}`,
           );
-          if (!currentPath.startsWith('/login')) {
+          const publicPrefixes = [
+            '/login',
+            '/register',
+            '/forgot-password',
+            '/reset-password',
+            '/verify-email',
+            '/features',
+            '/pricing',
+            '/contact',
+            '/welcome',
+            '/how-it-works',
+            '/services',
+            '/privacy',
+            '/terms',
+            '/cookies',
+            '/compliance',
+            '/data-deletion',
+            '/unsubscribe',
+          ];
+          const pathOnly = window.location.pathname;
+          const isPublicRoute =
+            pathOnly === '/' ||
+            publicPrefixes.some((p) => pathOnly === p || pathOnly.startsWith(`${p}/`));
+          if (!isPublicRoute) {
             onUnauthenticatedHandler(currentPath);
           }
         }

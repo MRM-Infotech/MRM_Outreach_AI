@@ -19,6 +19,12 @@ export default function HomePage() {
             <Link href="/features" className="hover:text-[#181826] transition">
               Features
             </Link>
+            <Link href="/pricing" className="hover:text-[#181826] transition">
+              Pricing
+            </Link>
+            <Link href="/contact" className="hover:text-[#181826] transition">
+              Contact
+            </Link>
             <Link href="/login" className="hover:text-[#181826] transition">
               Login
             </Link>
