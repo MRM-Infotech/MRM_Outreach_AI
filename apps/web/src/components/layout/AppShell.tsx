@@ -2,28 +2,31 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
-  Activity,
+  ArrowLeftRight,
   Ban,
   BarChart3,
+  Bell,
   Bot,
+  ChevronDown,
   Compass,
+  Cpu,
   Download,
   FileSpreadsheet,
   Globe,
+  Home,
   Layers,
-  LayoutDashboard,
   LogOut,
   Mail,
   Megaphone,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   ScrollText,
+  Search,
   Server,
   Settings,
   ShieldCheck,
+  TrendingUp,
   Upload,
   UserCircle,
   Users,
@@ -32,7 +35,6 @@ import {
 import type { Permission, WorkspaceRole } from '@/contracts';
 import { useAuth } from '@/lib/auth-context';
 import { isMocksEnabled } from '@/lib/env';
-import { Button } from '@/components/ui/button';
 import { SiteFooter } from './site-footer';
 
 interface NavItem {
@@ -44,80 +46,97 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: 'Home', href: '/', icon: LayoutDashboard, permission: 'dashboard:read', section: 'workspace' },
-  { label: 'Leads', href: '/leads', icon: Users, permission: 'leads:read', section: 'workspace' },
+  { label: 'Home / Dashboard', href: '/dashboard', icon: Home, permission: 'dashboard:read', section: 'workspace' },
+  { label: 'Leads & CRM', href: '/leads', icon: Users, permission: 'leads:read', section: 'workspace' },
   { label: 'Import Wizard', href: '/imports', icon: Upload, permission: 'imports:manage', section: 'workspace' },
-  { label: 'Area Search', href: '/search', icon: Compass, permission: 'search:run', section: 'workspace' },
-  { label: 'Templates', href: '/templates', icon: FileSpreadsheet, permission: 'templates:manage', section: 'workspace' },
-  { label: 'Exports', href: '/exports', icon: Download, permission: 'exports:manage', section: 'workspace' },
-  { label: 'AI Audits', href: '/analysis', icon: ShieldCheck, permission: 'audits:read', section: 'workspace' },
+  { label: 'Area Search (Places)', href: '/search', icon: Compass, permission: 'search:run', section: 'workspace' },
+  { label: 'Templates Studio', href: '/templates', icon: FileSpreadsheet, permission: 'templates:manage', section: 'workspace' },
+  { label: 'Exports Manager', href: '/exports', icon: Download, permission: 'exports:manage', section: 'workspace' },
+  { label: 'AI Website Audits', href: '/analysis', icon: ShieldCheck, permission: 'audits:read', section: 'workspace' },
   { label: 'Draft Review', href: '/email-studio', icon: Mail, permission: 'drafts:read', section: 'workspace' },
   { label: 'Campaigns', href: '/campaigns', icon: Megaphone, permission: 'campaigns:read', section: 'workspace' },
+  { label: 'Intelligence & ML Hub', href: '/intelligence', icon: Cpu, permission: 'dashboard:read', section: 'workspace' },
   { label: 'Prompt Agent', href: '/agent', icon: Bot, permission: 'agent:read', section: 'workspace' },
   { label: 'Analytics', href: '/analytics', icon: BarChart3, permission: 'dashboard:read', section: 'workspace' },
+  { label: 'Settings', href: '/settings', icon: Settings, permission: 'workspace:settings', section: 'admin' },
   { label: 'Sending Domains', href: '/sending-accounts', icon: Globe, permission: 'sending:manage', section: 'admin' },
   { label: 'Suppressions', href: '/suppressions', icon: Ban, permission: 'suppressions:manage', section: 'admin' },
   { label: 'Users & Roles', href: '/settings/users', icon: Users, permission: 'admin:users', section: 'admin' },
   { label: 'Jobs Queue', href: '/jobs', icon: Server, permission: 'admin:jobs', section: 'admin' },
   { label: 'Activity Log', href: '/activity', icon: ScrollText, permission: 'admin:audit_logs', section: 'admin' },
-  { label: 'Settings & Keys', href: '/settings', icon: Settings, permission: 'workspace:settings', section: 'admin' },
 ];
 
 const ROUTE_TITLES: Record<string, string> = {
-  '/': 'Workspace Home',
-  '/dashboard': 'Dashboard',
-  '/leads': 'Leads Directory',
+  '/': 'Intelligence & ML',
+  '/dashboard': 'Intelligence & ML',
+  '/intelligence': 'Intelligence & ML',
+  '/leads': 'Leads & CRM',
   '/imports': 'Import Wizard',
-  '/search': 'Area Search',
-  '/templates': 'Sheet Templates',
-  '/exports': 'Excel Exports',
+  '/search': 'Area Search (Places)',
+  '/templates': 'Templates Studio',
+  '/exports': 'Exports Manager',
   '/analysis': 'AI Website Audits',
-  '/email-studio': 'Draft Review Queue',
-  '/campaigns': 'Outreach Campaigns',
+  '/email-studio': 'Draft Review',
+  '/campaigns': 'Campaigns',
   '/agent': 'Prompt Agent',
-  '/analytics': 'Analytics & Funnel',
+  '/analytics': 'Analytics',
   '/sending-accounts': 'Sending Domains',
-  '/suppressions': 'Suppression List',
+  '/suppressions': 'Suppressions',
   '/settings/users': 'Users & Roles',
   '/settings/profile': 'Profile & Security',
-  '/jobs': 'Background Jobs',
+  '/jobs': 'Jobs Queue',
   '/activity': 'Activity Log',
-  '/settings': 'Workspace Settings',
+  '/settings': 'Settings',
 };
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user, organization, role, permissions, logout, switchMockRole, isAuthenticated } =
-    useAuth();
-  const [collapsed, setCollapsed] = useState(false);
+  const router = useRouter();
+  const { user, organization, role, permissions, logout, switchMockRole, isAuthenticated } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
 
   const showMockRoleSwitcher = process.env.NODE_ENV !== 'production' && isMocksEnabled();
 
   useEffect(() => {
     if (!mobileOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileOpen(false);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false);
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileOpen]);
 
   const isActive = (href: string) =>
-    href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
+    href === '/dashboard'
+      ? pathname === '/' || pathname === '/dashboard'
+      : pathname === href || pathname.startsWith(`${href}/`);
 
   const currentTitle =
     Object.entries(ROUTE_TITLES)
       .sort((a, b) => b[0].length - a[0].length)
-      .find(([route]) => isActive(route))?.[1] ?? 'Workspace';
+      .find(([route]) => (route === '/' ? pathname === '/' : pathname === route || pathname.startsWith(`${route}/`)))?.[1] ??
+    'Workspace';
 
-  // When signed out (e.g. unauthenticated preview before Step 2 login), show minimal workspace links
   const visibleItems = NAV_ITEMS.filter((item) =>
     isAuthenticated ? permissions.includes(item.permission) : item.section === 'workspace',
   );
   const workspaceItems = visibleItems.filter((i) => i.section === 'workspace');
   const adminItems = visibleItems.filter((i) => i.section === 'admin');
+
+  const initials = (user?.name || 'MR')
+    .split(/\s+/)
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
+  const handleGlobalSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!globalSearch.trim()) return;
+    router.push(`/leads?search=${encodeURIComponent(globalSearch.trim())}`);
+  };
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -128,116 +147,94 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const initials = (user?.name || 'MR')
-    .split(/\s+/)
-    .map((p) => p[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-
   return (
-    <div className="flex min-h-screen w-full overflow-x-hidden bg-[#F8F7FC] text-[#1B1B24]">
+    <div className="flex min-h-screen w-full overflow-x-hidden bg-[#F5F6FB] text-[#181826]">
       {mobileOpen && (
         <div
           onClick={() => setMobileOpen(false)}
           aria-hidden="true"
-          className="fixed inset-0 z-30 bg-[#1B1B24]/40 lg:hidden"
+          className="fixed inset-0 z-30 bg-[#120F28]/60 backdrop-blur-xs lg:hidden"
         />
       )}
 
+      {/* Deep Navy/Indigo Sidebar matching visual target */}
       <aside
         id="primary-navigation-drawer"
-        data-testid="mobile-nav-drawer"
-        data-open={mobileOpen ? 'true' : 'false'}
         aria-label="Primary navigation"
-        className={`fixed top-0 left-0 z-40 flex h-screen shrink-0 flex-col justify-between border-r border-[#E3E0F4] bg-white transition-[width,transform] duration-200 ease-out lg:sticky ${
-          collapsed ? 'lg:w-[68px]' : 'lg:w-64'
-        } w-64 ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
+        className={`fixed top-0 left-0 z-40 flex h-screen w-[260px] shrink-0 flex-col justify-between bg-[#161233] text-[#C8C5E2] transition-transform duration-200 ease-out lg:sticky ${
+          mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
       >
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-[#E3E0F4] px-4">
+          {/* Brand Header */}
+          <div className="flex items-center justify-between px-4 pt-5 pb-4">
             <Link
-              href="/"
+              href="/dashboard"
               onClick={() => setMobileOpen(false)}
-              aria-label="MRM Outreach AI Home"
-              className="flex items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-[#3525CD]"
+              className="flex items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-white"
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#3525CD] text-white">
-                <Layers className="h-4 w-4" aria-hidden="true" />
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#635BFF] to-[#3B2FD9] text-white shadow-md">
+                <Layers className="h-5 w-5" aria-hidden="true" />
               </div>
-              {!collapsed && (
-                <div className="flex flex-col">
-                  <span className="font-headline text-sm leading-tight font-semibold text-[#1B1B24]">
-                    MRM Outreach
-                  </span>
-                  <span className="text-[11px] font-medium text-[#464555]">
-                    {organization?.name ?? 'AI Outbound OS'}
-                  </span>
-                </div>
-              )}
+              <div className="min-w-0">
+                <p className="font-headline truncate text-[15px] font-bold tracking-tight text-white">
+                  MRM Outreach AI
+                </p>
+                <p className="truncate text-[11px] text-[#9E9AC0]">
+                  Outbound OS · MRM InfoTech
+                </p>
+              </div>
             </Link>
 
             <button
               type="button"
-              onClick={() => setCollapsed((c) => !c)}
-              aria-label="Toggle sidebar"
-              aria-expanded={!collapsed}
-              className="hidden h-8 w-8 items-center justify-center rounded-md text-[#464555] transition-colors hover:bg-[#F5F2FF] hover:text-[#1B1B24] lg:inline-flex"
-            >
-              {collapsed ? (
-                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              data-testid="mobile-menu-close"
               onClick={() => setMobileOpen(false)}
               aria-label="Close navigation menu"
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-[#464555] hover:bg-[#F5F2FF] lg:hidden"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#C8C5E2] hover:bg-white/10 lg:hidden"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
-          <nav className="flex-1 space-y-4 overflow-y-auto p-3" aria-label="Workspace sections">
-            <div className="space-y-0.5">
-              {!collapsed && (
-                <p className="px-3 pb-1 text-[11px] font-semibold tracking-wider text-[#464555] uppercase">
-                  Workspace
-                </p>
-              )}
-              {workspaceItems.map((item) => {
-                const Icon = item.icon;
-                const active = isActive(item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileOpen(false)}
-                    aria-current={active ? 'page' : undefined}
-                    className={`group relative flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors sm:min-h-[36px] ${
-                      active
-                        ? 'bg-[#F2EFFF] text-[#3525CD]'
-                        : 'text-[#464555] hover:bg-[#F5F2FF] hover:text-[#1B1B24]'
-                    }`}
-                  >
-                    <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-                    {!collapsed && <span className="truncate">{item.label}</span>}
-                  </Link>
-                );
-              })}
+          {/* Workspace Selector */}
+          <div className="px-4 pb-4">
+            <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.06] px-3.5 py-2.5 text-xs font-medium text-white">
+              <span className="truncate">{organization?.name ?? 'Sylhet HQ Workspace'}</span>
+              <ChevronDown className="h-4 w-4 shrink-0 text-[#9E9AC0]" aria-hidden="true" />
             </div>
+          </div>
+
+          {/* Navigation Links */}
+          <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="Workspace sections">
+            {workspaceItems.map((item) => {
+              const Icon = item.icon;
+              const active = isActive(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex min-h-[40px] items-center gap-3 rounded-xl px-3.5 py-2 text-[13px] font-medium transition-colors ${
+                    active
+                      ? 'bg-[#3B2FD9] text-white shadow-sm'
+                      : 'text-[#C8C5E2] hover:bg-white/[0.07] hover:text-white'
+                  }`}
+                >
+                  <Icon
+                    className={`h-[17px] w-[17px] shrink-0 ${active ? 'text-white' : 'text-[#8F8BB8]'}`}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              );
+            })}
 
             {adminItems.length > 0 && (
-              <div className="space-y-0.5 border-t border-[#E3E0F4] pt-3">
-                {!collapsed && (
-                  <p className="px-3 pb-1 text-[11px] font-semibold tracking-wider text-[#464555] uppercase">
-                    Administration
-                  </p>
-                )}
+              <div className="mt-4 space-y-1 border-t border-white/10 pt-3">
+                <p className="px-3.5 pb-1 text-[10px] font-semibold tracking-wider text-[#8F8BB8] uppercase">
+                  Administration
+                </p>
                 {adminItems.map((item) => {
                   const Icon = item.icon;
                   const active = isActive(item.href);
@@ -247,14 +244,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       href={item.href}
                       onClick={() => setMobileOpen(false)}
                       aria-current={active ? 'page' : undefined}
-                      className={`group relative flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors sm:min-h-[36px] ${
+                      className={`flex min-h-[38px] items-center gap-3 rounded-xl px-3.5 py-2 text-[13px] font-medium transition-colors ${
                         active
-                          ? 'bg-[#F2EFFF] text-[#3525CD]'
-                          : 'text-[#464555] hover:bg-[#F5F2FF] hover:text-[#1B1B24]'
+                          ? 'bg-[#3B2FD9] text-white shadow-sm'
+                          : 'text-[#C8C5E2] hover:bg-white/[0.07] hover:text-white'
                       }`}
                     >
-                      <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-                      {!collapsed && <span className="truncate">{item.label}</span>}
+                      <Icon
+                        className={`h-[17px] w-[17px] shrink-0 ${active ? 'text-white' : 'text-[#8F8BB8]'}`}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{item.label}</span>
                     </Link>
                   );
                 })}
@@ -263,102 +263,112 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
 
-        {/* User Footer with Profile link & Sign Out */}
-        <div className="shrink-0 space-y-2 border-t border-[#E3E0F4] p-3">
-          <Link
-            href="/settings/profile"
-            onClick={() => setMobileOpen(false)}
-            className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-[#F5F2FF]"
-          >
-            <div
-              aria-hidden="true"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#3525CD] text-xs font-semibold text-white"
+        {/* Sidebar Profile Footer */}
+        <div className="border-t border-white/10 bg-[#120F2B] p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <Link
+              href="/settings/profile"
+              onClick={() => setMobileOpen(false)}
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1 hover:bg-white/5"
             >
-              {initials}
-            </div>
-            {!collapsed && (
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-semibold text-[#1B1B24]">
-                  {user?.name ?? 'Guest Session'}
-                </p>
-                <p className="truncate font-mono text-[11px] text-[#464555]">Role: {role}</p>
+              <div
+                aria-hidden="true"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#635BFF] to-[#3B2FD9] text-xs font-bold text-white"
+              >
+                {initials}
               </div>
-            )}
-          </Link>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-white">
+                  {user?.name ?? 'NR NaHiD'}
+                </p>
+                <p className="truncate text-[11px] text-[#9E9AC0] capitalize">
+                  {role.toLowerCase()}
+                </p>
+              </div>
+            </Link>
 
-          {!collapsed && (
-            <div className="flex items-center gap-1.5">
-              {isAuthenticated ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  loading={loggingOut}
-                  loadingText="Signing out..."
-                  onClick={handleLogout}
-                  className="w-full"
-                >
-                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                  Sign out
-                </Button>
-              ) : (
-                <Link
-                  href="/login"
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#3525CD] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#2B1EB0] sm:min-h-[34px]"
-                >
-                  <UserCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  Sign in
-                </Link>
-              )}
-            </div>
-          )}
+            {isAuthenticated ? (
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={handleLogout}
+                aria-label="Sign out"
+                title="Sign out"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#9E9AC0] transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : (
+              <Link
+                href="/login"
+                aria-label="Sign in"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#3B2FD9] text-white hover:bg-[#3525CD]"
+              >
+                <UserCircle className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            )}
+          </div>
         </div>
       </aside>
 
+      {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-[#E3E0F4] bg-white px-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
+        {/* Top White Utility Header */}
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-[#E4E6F1] bg-white px-4 sm:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <button
               type="button"
-              data-testid="mobile-menu-button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation menu"
-              aria-controls="primary-navigation-drawer"
-              aria-expanded={mobileOpen}
-              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-[#E3E0F4] text-[#464555] hover:bg-[#F5F2FF] lg:hidden"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E4E6F1] text-[#5A5D72] hover:bg-[#F5F6FB] lg:hidden"
             >
               <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
 
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="hidden text-xs text-[#464555] sm:inline">
-                {organization?.name ?? 'Workspace'}
+            <div className="hidden shrink-0 items-center gap-1.5 text-sm md:flex">
+              <span className="text-[#5A5D72]">
+                {organization?.name?.split(' ')[0] ?? 'Sylhet HQ'}
               </span>
-              <span className="hidden text-[#464555] sm:inline" aria-hidden="true">
-                /
-              </span>
-              <span className="font-headline truncate text-base font-semibold text-[#1B1B24]">
-                {currentTitle}
-              </span>
+              <span className="text-[#B4B7C9]">/</span>
+              <span className="font-headline font-semibold text-[#181826]">{currentTitle}</span>
             </div>
+
+            <form onSubmit={handleGlobalSearch} className="relative ml-0 max-w-md flex-1 md:ml-4">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#8C8FA6]"
+                aria-hidden="true"
+              />
+              <label htmlFor="topbar-global-search" className="sr-only">
+                Search leads, ML predictions, or algorithms
+              </label>
+              <input
+                id="topbar-global-search"
+                type="search"
+                value={globalSearch}
+                onChange={(e) => setGlobalSearch(e.target.value)}
+                placeholder="Search leads, ML predictions, or algorithms..."
+                className="w-full rounded-xl border border-[#E4E6F1] bg-[#F8F9FD] py-2 pr-3 pl-9 text-xs text-[#181826] placeholder:text-[#8C8FA6] focus:border-[#3525CD] focus:bg-white focus:outline-none"
+              />
+            </form>
           </div>
 
+          {/* Right Status Badges */}
           <div className="flex shrink-0 items-center gap-2">
             {showMockRoleSwitcher && (
               <div
                 role="group"
-                aria-label="Development mock role switcher"
-                className="hidden items-center gap-1 rounded-lg border border-[#E3E0F4] bg-[#F8F7FC] p-0.5 md:inline-flex"
+                aria-label="Mock role switcher"
+                className="hidden items-center gap-1 rounded-lg border border-[#E4E6F1] bg-[#F8F9FD] p-0.5 xl:inline-flex"
               >
                 {(['ADMIN', 'MANAGER', 'VIEWER'] as WorkspaceRole[]).map((r) => (
                   <button
                     key={r}
                     type="button"
                     onClick={() => void switchMockRole(r)}
-                    aria-pressed={role === r}
-                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                    className={`rounded-md px-2 py-1 text-[10px] font-semibold transition ${
                       role === r
                         ? 'bg-[#3525CD] text-white'
-                        : 'text-[#464555] hover:bg-white hover:text-[#1B1B24]'
+                        : 'text-[#5A5D72] hover:bg-white hover:text-[#181826]'
                     }`}
                   >
                     {r}
@@ -367,12 +377,31 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             )}
 
-            <Link
-              href="/welcome"
-              className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[#E3E0F4] bg-white px-3 py-1.5 text-xs font-medium text-[#1B1B24] hover:bg-[#F5F2FF] sm:min-h-[36px]"
+            <button
+              type="button"
+              aria-label="Notifications"
+              className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl text-[#5A5D72] hover:bg-[#F5F6FB]"
             >
-              <Activity className="h-3.5 w-3.5 text-[#3525CD]" aria-hidden="true" />
-              <span className="hidden sm:inline">Public Site</span>
+              <Bell className="h-4 w-4" aria-hidden="true" />
+              <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-rose-500" />
+            </button>
+
+            <span className="hidden items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700 sm:inline-flex">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              ML Engine: Online · 4 Models Active
+            </span>
+
+            <span className="hidden items-center gap-1.5 rounded-full border border-[#E4E6F1] bg-[#F8F9FD] px-3 py-1 text-[11px] font-medium text-[#3D4055] xl:inline-flex">
+              <TrendingUp className="h-3.5 w-3.5 text-[#3525CD]" aria-hidden="true" />
+              Zero-API Local ML Ready
+            </span>
+
+            <Link
+              href="/settings"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E4E6F1] bg-white px-3 text-xs font-medium text-[#181826] hover:bg-[#F5F6FB]"
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5 text-[#5A5D72]" aria-hidden="true" />
+              <span className="hidden sm:inline">Workspace</span>
             </Link>
           </div>
         </header>

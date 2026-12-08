@@ -1,50 +1,24 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-headline: var(--font-headline), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  --color-sidebar: #161233;
+  --color-sidebar-hover: #231D4E;
+  --color-sidebar-active: #3B2FD9;
+  --color-brand: #3525CD;
+  --color-canvas: #F5F6FB;
+}
+
 :root {
-  /* Brand & Indigo Accent (contrast on #FFFFFF: #3525CD = 8.27:1 AAA) */
   --primary: #3525cd;
   --primary-hover: #2b1eb0;
-  --primary-soft: #4f46e5;
-  --primary-tint: #f2efff;
-  --primary-foreground: #ffffff;
-
-  /* Surfaces & Canvas */
-  --bg-canvas: #f8f7fc;
-  --background: #f8f7fc;
+  --bg-canvas: #f5f6fb;
   --surface: #ffffff;
-  --card: #ffffff;
-  --card-foreground: #1b1b24;
-  --surface-low: #f5f2ff;
-  --surface-high: #eae6f4;
-  --muted: #f5f2ff;
-  --muted-foreground: #464555;
-  --border-subtle: #e3e0f4;
-  --border: #e3e0f4;
-  --ring: #3525cd;
-
-  /* Typography Ink (contrast on #FFFFFF: #1B1B24 = 17.4:1, #464555 = 9.5:1) */
-  --ink-primary: #1b1b24;
-  --foreground: #1b1b24;
-  --ink-muted: #464555;
-
-  /* Semantic Status Tokens (all >= 7:1 contrast) */
-  --success-bg: #dcfce7;
-  --success-fg: #14532d;
-  --warning-bg: #fef3c7;
-  --warning-fg: #78350f;
-  --danger-bg: #ffdad6;
-  --danger-fg: #93000a;
-  --destructive: #93000a;
-  --destructive-foreground: #ffffff;
-  --info-bg: #dbeafe;
-  --info-fg: #1e3a8a;
-
-  /* Radii & Shadows */
-  --radius-sm: 0.5rem;
-  --radius-md: 0.75rem;
-  --radius-lg: 1rem;
-  --shadow-card: 0 1px 2px 0 rgba(27, 27, 36, 0.04);
-  --shadow-popover: 0 10px 25px -5px rgba(27, 27, 36, 0.12);
+  --border-subtle: #e4e6f1;
+  --ink-primary: #181826;
+  --ink-muted: #5a5d72;
 }
 
 html,
@@ -54,7 +28,7 @@ body {
 }
 
 body {
-  font-family: var(--font-body), sans-serif;
+  font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
 }
@@ -63,20 +37,18 @@ h1,
 h2,
 h3,
 .font-headline {
-  font-family: var(--font-headline), sans-serif;
+  font-family: var(--font-headline), ui-sans-serif, system-ui, sans-serif;
 }
 
 .font-mono {
-  font-family: var(--font-mono), monospace;
+  font-family: var(--font-mono), ui-monospace, monospace;
 }
 
-/* Global accessible focus ring */
 :focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
-/* Skip to main content link */
 .skip-link {
   position: absolute;
   left: -9999px;
@@ -92,14 +64,4 @@ h3,
 
 .skip-link:focus {
   left: 0.75rem;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
 }

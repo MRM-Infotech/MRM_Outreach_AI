@@ -1,7 +1,7 @@
 'use client';
 
-import { AnalyticsDashboard } from '@/components/analytics/analytics-dashboard';
+import { IntelligenceMlHub } from '@/components/intelligence/IntelligenceMlHub';
 
 export default function DashboardOverviewPage() {
-  return <AnalyticsDashboard />;
+  return <IntelligenceMlHub />;
 }
