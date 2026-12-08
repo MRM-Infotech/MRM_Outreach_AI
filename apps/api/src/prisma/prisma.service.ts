@@ -1,6 +1,5 @@
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
-import { appLogger } from '../common/logging/logger';
 import {
   withEmailTrackingId,
   withSesMessageId,
@@ -12,14 +11,7 @@ import {
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   async onModuleInit() {
-    try {
-      await this.$connect();
-    } catch (err) {
-      appLogger.warn(
-        { errName: err instanceof Error ? err.name : 'UnknownError' },
-        'Initial PostgreSQL connection failed; API started in degraded readiness mode (check /readyz)',
-      );
-    }
+    await this.$connect();
   }
 
   async onModuleDestroy() {

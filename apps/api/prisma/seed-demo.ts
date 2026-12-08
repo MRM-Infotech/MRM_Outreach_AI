@@ -31,56 +31,46 @@ if (process.env.NODE_ENV === 'production' || process.env.ALLOW_DEMO_SEED !== 'tr
 const prisma = new PrismaClient();
 
 async function seedDemo() {
-  const demoPassword = process.env.DEMO_USER_PASSWORD ?? 'LocalDevOnly!2026';
+  const demoEmail = 'demo@mrminfotech.com';
+  const demoPassword = process.env.DEMO_USER_PASSWORD ?? 'DemoPass!2026';
   const passwordHash = hashPassword(demoPassword);
+
+  const user = await prisma.user.upsert({
+    where: { email: demoEmail },
+    update: { name: 'MRM Demo Reviewer', passwordHash, isActive: true },
+    create: {
+      email: demoEmail,
+      passwordHash,
+      name: 'MRM Demo Reviewer',
+      emailVerifiedAt: new Date(),
+      isActive: true,
+    },
+  });
 
   const organization = await prisma.organization.upsert({
     where: { slug: 'mrm-demo' },
-    update: { name: 'MRM Demo Workspace', isActive: true },
+    update: { name: 'MRM Outreach Demo Workspace', isActive: true },
     create: {
-      name: 'MRM Demo Workspace',
+      name: 'MRM Outreach Demo Workspace',
       slug: 'mrm-demo',
       isActive: true,
     },
   });
 
-  const seedUsers = [
-    { email: 'admin@mrm-demo.example', name: 'Amina Rahman (Admin)', role: UserRole.OWNER },
-    { email: 'manager@mrm-demo.example', name: 'Tariq Hasan (Manager)', role: UserRole.MEMBER },
-    { email: 'viewer@mrm-demo.example', name: 'Nadia Karim (Viewer)', role: UserRole.VIEWER },
-  ];
-
-  let adminUserId = '';
-  for (const spec of seedUsers) {
-    const upserted = await prisma.user.upsert({
-      where: { email: spec.email },
-      update: { name: spec.name, passwordHash, isActive: true },
-      create: {
-        email: spec.email,
-        passwordHash,
-        name: spec.name,
-        emailVerifiedAt: new Date(),
-        isActive: true,
-      },
-    });
-    if (spec.role === UserRole.OWNER) adminUserId = upserted.id;
-
-    await prisma.membership.upsert({
-      where: {
-        organizationId_userId: {
-          organizationId: organization.id,
-          userId: upserted.id,
-        },
-      },
-      update: { role: spec.role },
-      create: {
+  await prisma.membership.upsert({
+    where: {
+      organizationId_userId: {
         organizationId: organization.id,
-        userId: upserted.id,
-        role: spec.role,
+        userId: user.id,
       },
-    });
-  }
-  const user = { id: adminUserId };
+    },
+    update: { role: UserRole.OWNER },
+    create: {
+      organizationId: organization.id,
+      userId: user.id,
+      role: UserRole.OWNER,
+    },
+  });
 
   const now = new Date();
   const checkedIso = now.toISOString();
@@ -254,45 +244,6 @@ async function seedDemo() {
         website: 'https://surmabakery.example',
         normalizedDomain: 'surmabakery.example',
         status: LeadStatus.EXCLUDED,
-      },
-      {
-        businessName: 'Chattogram Maritime Logistics',
-        normalizedBusinessName: 'chattogram maritime logistics',
-        businessCategory: 'Logistics',
-        businessEmail: 'ops@ctgmaritime.example',
-        normalizedEmail: 'ops@ctgmaritime.example',
-        emailStatus: EmailValidationStatus.VALID,
-        verificationStatus: VerificationStatus.VALID,
-        emailReasonCode: 'SYNTAX_AND_MX_PASSED',
-        emailSource: EmailSource.ENRICHMENT_API,
-        emailCheckedAt: now,
-        businessPhone: '+880 1719-100909',
-        address: 'Agrabad C/A',
-        city: 'Chattogram',
-        country: 'Bangladesh',
-        website: 'https://ctgmaritime.example',
-        normalizedDomain: 'ctgmaritime.example',
-        status: LeadStatus.READY,
-      },
-      {
-        businessName: 'Rajshahi Silk Atelier',
-        normalizedBusinessName: 'rajshahi silk atelier',
-        businessCategory: 'Apparel',
-        businessEmail: 'studio@rajshahisilk.example',
-        normalizedEmail: 'studio@rajshahisilk.example',
-        emailStatus: EmailValidationStatus.VALID,
-        verificationStatus: VerificationStatus.VALID,
-        emailReasonCode: 'SYNTAX_AND_MX_PASSED',
-        emailSource: EmailSource.CONTACT_PAGE,
-        emailCheckedAt: now,
-        businessPhone: '+880 1720-201010',
-        address: 'Shaheb Bazar Road',
-        city: 'Rajshahi',
-        country: 'Bangladesh',
-        website: null,
-        facebookUrl: 'https://facebook.com/rajshahisilk',
-        socialLinks: { facebook: 'https://facebook.com/rajshahisilk' },
-        status: LeadStatus.QUALIFIED,
       },
     ];
 
@@ -492,10 +443,10 @@ async function seedDemo() {
     }
   });
 
-  console.log('Demo seed complete (development only):');
-  console.log('  Workspace : mrm-demo (1 workspace, 3 role users, 10 leads)');
-  console.log('  Users     : admin@mrm-demo.example (OWNER), manager@mrm-demo.example (MEMBER), viewer@mrm-demo.example (VIEWER)');
-  console.log('  Password  : [REDACTED - set via DEMO_USER_PASSWORD]');
+  console.log('Demo seed complete:');
+  console.log('  Workspace : mrm-demo');
+  console.log(`  User      : ${demoEmail}`);
+  console.log(`  Password  : ${demoPassword}`);
 }
 
 seedDemo()

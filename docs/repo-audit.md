@@ -1,367 +1,349 @@
 # MRM_Outreach_AI — Repository Audit Report
 
-**Audit Date:** 2026-12-08  
-**Branch / HEAD Audited:** `main` (`01e8cb3`)  
-**Scope:** Read-only audit of the full monorepo (`apps/web`, `apps/api`, `apps/worker`, `packages/*`, `infrastructure/`, root config, and full git history). No source files were modified; only this report (`docs/repo-audit.md`) was written.
+**Audit Date:** 2026-12-03  
+**Scope:** Static code and configuration audit across `apps/web`, `apps/api`, `apps/worker`, `packages/*`, `infrastructure/`, and git history (`19` commits on `main`).  
+**Note:** Dependencies (`node_modules`, Python `venv`) are not installed in this workspace, so typechecking, linting, and tests were not executed.
 
 ---
 
 ## 1. Folder Tree (Depth 3)
 
-Excluding `node_modules`, `.git`, `.next`, `.venv`, `__pycache__`, `dist`, `build`:
+Excludes `node_modules`, `.git`, `.next`, `.venv`, `venv`, `__pycache__`, `dist`, `build`, and `.turbo`.
 
 ```text
-MRM_Outreach_AI/
-├── .turbo/
-│   └── cache/
-├── apps/
-│   ├── api/
-│   │   ├── .agents/
-│   │   ├── .claude/
-│   │   ├── .turbo/
-│   │   ├── prisma/
-│   │   ├── scripts/
-│   │   ├── src/
-│   │   ├── test/
-│   │   ├── .env.example
-│   │   ├── .gitattributes
-│   │   ├── .oxlintrc.json
-│   │   ├── .prettierrc
-│   │   ├── AGENTS.md
-│   │   ├── CLAUDE.md
-│   │   ├── nest-cli.json
-│   │   ├── package.json
-│   │   ├── README.md
-│   │   ├── tsconfig.build.json
-│   │   ├── tsconfig.json
-│   │   ├── vitest.config.e2e.ts
-│   │   └── vitest.config.ts
-│   ├── web/
-│   │   ├── .turbo/
-│   │   ├── public/
-│   │   ├── src/
-│   │   ├── .env.local
-│   │   ├── .gitignore
-│   │   ├── AGENTS.md
-│   │   ├── components.json
-│   │   ├── eslint.config.mjs
-│   │   ├── next.config.ts
-│   │   ├── next-env.d.ts
-│   │   ├── package.json
-│   │   ├── README.md
-│   │   ├── tsconfig.json
-│   │   └── vercel.json
-│   └── worker/
-│       ├── app/
-│       ├── tests/
-│       ├── .env.example
-│       ├── pyproject.toml
-│       ├── README.md
-│       └── requirements.txt
-├── docs/
-│   ├── architecture/
-│   │   └── overview.md
-│   ├── DEMO_AND_VIVA_RUNBOOK.md
-│   ├── DEPLOYMENT_AND_SES_SETUP.md
-│   ├── EVALUATION_RESULTS.md
-│   ├── PROGRESS_LOG.md
-│   └── repo-audit.md
-├── infrastructure/
-│   ├── docker/
-│   │   ├── api.Dockerfile
-│   │   ├── web.Dockerfile
-│   │   └── worker.Dockerfile
-│   └── redis/
-│       └── README.md
-├── packages/
-│   ├── api-contracts/
-│   │   ├── src/
-│   │   ├── package.json
-│   │   └── tsconfig.json
-│   ├── config/
-│   │   ├── src/
-│   │   ├── package.json
-│   │   └── tsconfig.json
-│   ├── database/
-│   │   ├── prisma/
-│   │   ├── src/
-│   │   ├── package.json
-│   │   └── tsconfig.json
-│   ├── shared/
-│   │   ├── src/
-│   │   ├── package.json
-│   │   └── tsconfig.json
-│   └── validators/
-│       ├── src/
-│       ├── package.json
-│       └── tsconfig.json
-├── .env.example
-├── .gitignore
-├── docker-compose.yml
-├── neon.ts
-├── package.json
-├── package-lock.json
-├── README.md
-├── render.yaml
-└── turbo.json
+apps/
+  api/
+    .agents/
+    .claude/
+    src/
+    test/
+    .env.example
+    .gitattributes
+    .oxlintrc.json
+    .prettierrc
+    AGENTS.md
+    CLAUDE.md
+    nest-cli.json
+    package.json
+    README.md
+    tsconfig.build.json
+    tsconfig.json
+    vitest.config.e2e.ts
+    vitest.config.ts
+  web/
+    public/
+    src/
+    .gitignore
+    AGENTS.md
+    components.json
+    eslint.config.mjs
+    next.config.ts
+    package.json
+    README.md
+    tsconfig.json
+  worker/
+    app/
+    tests/
+    .env.example
+    pyproject.toml
+    README.md
+    requirements.txt
+docs/
+  architecture/
+    overview.md
+  PROGRESS_LOG.md
+infrastructure/
+  docker/
+    api.Dockerfile
+    web.Dockerfile
+    worker.Dockerfile
+  redis/
+    README.md
+packages/
+  api-contracts/
+    src/
+    package.json
+    tsconfig.json
+  config/
+    src/
+    package.json
+    tsconfig.json
+  database/
+    prisma/
+    src/
+    package.json
+    tsconfig.json
+  shared/
+    src/
+    package.json
+    tsconfig.json
+  validators/
+    src/
+    package.json
+    tsconfig.json
+.env.example
+.gitignore
+docker-compose.yml
+package.json
+package-lock.json
+README.md
+turbo.json
 ```
 
 ---
 
-## 2. Top-Level Apps & Packages Inventory
+## 2. Applications & Packages Overview
 
-Local environment observed on Windows: **Node.js `v24.19.0`**, **npm `11.17.0`**. (`python` / `py` were not accessible on `PATH` in the audited shell.)
+System runtime checked: Node.js `v24.19.0`, npm `11.17.0` (Python executable not accessible in current environment; `node_modules` and `apps/worker/venv` not installed).
 
-| Component / Path | Language & Version | Framework & Version | Package Manager | Scripts | Entry Points | How to Run Locally (PowerShell) |
-|---|---|---|---|---|---|---|
-| **Root Monorepo** (`package.json`) | Node.js `v24.19.0` (Docker uses `node:20-alpine`) | Turborepo `^2.11.13` (`npm` workspaces) | `npm@11.17.0` (`package-lock.json`) | `dev`, `build`, `lint`, `typecheck`, `dev:web`, `dev:api`, `dev:worker`, `db:generate`, `db:validate`, `db:migrate`, `db:push`, `db:studio` | `turbo.json`, `docker-compose.yml`, `render.yaml`, `neon.ts` | `npm install`; `docker compose up -d redis`; `npm run db:generate`; `npm run dev` |
-| **Frontend (`apps/web`)** | TypeScript `^5` (`strict: true`), React `19.3.0` | Next.js `16.4.6` (App Router, Tailwind CSS `4.3.3`) | `npm` workspace (`web`) | `dev` (`next dev`), `build` (`next build --webpack`), `start` (`next start`), `lint` (`eslint`) | `apps/web/src/app/layout.tsx`, `apps/web/src/app/page.tsx` *(conflicts with `(dashboard)/page.tsx`)* | `npm --workspace=apps/web run dev` (serves `http://localhost:3000`) |
-| **Backend API (`apps/api`)** | TypeScript `^5.7.0`, Node.js (`@types/node ^22`) | NestJS `^11.0.0`, Express `^5.0.0`, Prisma `^6.2.0` (installed `6.19.3`), BullMQ `^5.34.0` | `npm` workspace (`api`) | `build`, `dev`, `start`, `start:dev`, `start:debug`, `start:prod`, `format`, `lint`, `test`, `typecheck`, `eval:v11`, `seed:demo`, `verify:redis` | `apps/api/src/main.ts` (`dist/main.js`), `apps/api/src/app.module.ts` | Ensure `.env` exists and `npm run db:generate` has run, then `npm --workspace=apps/api run dev` (serves `http://localhost:3001/api`) |
-| **Python Worker (`apps/worker`)** | Python `>=3.10` (`Dockerfile` uses `python:3.11-slim`) | FastAPI `>=0.115.0` (`requirements.txt`: `>=0.115.6`), Uvicorn `>=0.32.0` (`>=0.34.0`), Pydantic `>=2.10.0`, `google-generativeai`, `httpx`, `beautifulsoup4` | `pip` (`requirements.txt` & `pyproject.toml` — out of sync) | None in `pyproject.toml`; root `dev:worker` uses `&&` (bash syntax, breaks in PS 5.1) | `apps/worker/app/main.py` (`app`) | `Set-Location apps\worker; .\.venv\Scripts\Activate.ps1; uvicorn app.main:app --reload --port 8001` |
-| **`packages/database`** | TypeScript `^5.7.0`, Prisma Schema | Prisma `^6.2.0` (`prismaSchemaFolder`) | `npm` workspace (`@mrm/database`) | `db:generate` *(missing `--schema=prisma`)*, `db:validate` | `packages/database/src/index.ts`, `packages/database/prisma/schema.prisma` | Run from root: `npm run db:generate`; `npm run db:validate` |
-| **`packages/api-contracts`** | TypeScript `^5.7.0` | None | `npm` workspace (`@mrm/api-contracts`) | `typecheck` | `packages/api-contracts/src/index.ts` | `npm --workspace=packages/api-contracts run typecheck` |
-| **`packages/config`** | TypeScript `^5.7.0` | None | `npm` workspace (`@mrm/config`) | `typecheck` | `packages/config/src/index.ts` | `npm --workspace=packages/config run typecheck` |
-| **`packages/shared`** | TypeScript `^5.6.0` | None | `npm` workspace (`@mrm/shared`) | `typecheck` | `packages/shared/src/index.ts` | `npm --workspace=packages/shared run typecheck` |
-| **`packages/validators`** | TypeScript `^5.7.0` | Zod `^3.24.0` | `npm` workspace (`@mrm/validators`) | `typecheck` | `packages/validators/src/index.ts` | `npm --workspace=packages/validators run typecheck` |
-| **Infrastructure** | Docker, Redis `7-alpine`, Render Blueprint, Vercel | `docker-compose.yml`, `render.yaml`, `apps/web/vercel.json`, `neon.ts` | N/A | N/A | `infrastructure/docker/{api,web,worker}.Dockerfile` | `docker compose up -d` (starts local Redis on port `6379`) |
+### Top-Level Apps & Shared Packages
 
-> **PowerShell Note:** Root `package.json` script `"dev:worker": "cd apps/worker && uvicorn app.main:app --reload --port 8001"` uses `&&`, which works under `cmd.exe` (via `npm run`) if `uvicorn` is on `PATH`, but fails if pasted directly into Windows PowerShell 5.1.
+| Component | Path | Language & Version | Framework & Version | Package Manager | Scripts | Entry Point |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Root Monorepo** | `.` | Node `24.19.0` (Docker uses `node:20-alpine`) | Turborepo `^2.11.13` | npm workspaces (`11.17.0`) | `dev`, `build`, `lint`, `typecheck`, `dev:web`, `dev:api`, `dev:worker`, `db:generate`, `db:validate`, `db:push`, `db:studio` | `turbo.json` |
+| **Frontend (`web`)** | `apps/web` | TypeScript `^5` | Next.js `16.4.6`, React `19.3.0`, Tailwind CSS `4.3.3` | npm workspaces | `dev` (`next dev`), `build` (`next build --webpack`), `start` (`next start`), `lint` (`eslint`) | `apps/web/src/app/layout.tsx`, `apps/web/src/app/page.tsx` (redirects to `/dashboard`) |
+| **Backend (`api`)** | `apps/api` | TypeScript `^5.7.0` (`ES2023` target) | NestJS `^11.0.0`, Prisma Client `^6.2.0` | npm workspaces | `build`, `format`, `start`, `start:dev`, `start:debug`, `start:prod`, `lint`, `typecheck` | `apps/api/src/main.ts` (listens on `PORT` or `3001`, prefix `/api`) |
+| **Worker (`worker`)** | `apps/worker` | Python `>=3.10` (Docker uses `python:3.11-slim`) | FastAPI `0.115.6` / `>=0.115.0`, Uvicorn `0.34.0` | `pip` (`requirements.txt` & `pyproject.toml`) | None defined (run via `uvicorn`) | `apps/worker/app/main.py` (`app`) |
+| **Database (`@mrm/database`)** | `packages/database` | TypeScript `^5.7.0`, Prisma `^6.2.0` | Prisma ORM (`prismaSchemaFolder`) | npm workspaces | `generate`, `validate`, `push`, `studio` | `packages/database/src/index.ts`, `packages/database/prisma/schema.prisma` |
+| **Shared (`@mrm/api-contracts`, `@mrm/config`, `@mrm/shared`, `@mrm/validators`)** | `packages/*` | TypeScript `^5.6.0`–`^5.7.0` | Zod `^3.24.0` (in `validators`) | npm workspaces | `typecheck` (`tsc --noEmit`) | `packages/*/src/index.ts` (currently unused by `apps/api` and `apps/web`) |
+| **Infrastructure** | `infrastructure/`, `docker-compose.yml` | Docker | Redis `7-alpine` | Docker Compose | — | `docker-compose.yml` (Redis only); `infrastructure/docker/*.Dockerfile` |
 
----
+### How to Run Locally (Windows PowerShell)
 
-## 3. Environment Variable Audit
+```powershell
+# 1. Install JS dependencies and generate Prisma client
+npm install
+npm run db:generate
 
-### 3A. Variables Used in Code AND Present in Root `.env.example`
+# 2. Start Redis (optional/needed for future queue workers)
+docker compose up -d redis
 
-| Variable | In Root `.env.example` | In Sub-`.env.example` | Where Read in Code | Notes |
-|---|---|---|---|---|
-| `DATABASE_URL` | Yes | `apps/api/.env.example` | `packages/database/prisma/schema.prisma:3`, `apps/api/src/config/env.ts:16`, `apps/api/prisma/seed-demo.ts:19` | Optional in `env.ts` (does not fail fast at boot). |
-| `DIRECT_URL` | Yes | No | `packages/database/prisma/schema.prisma:4`, `apps/api/src/config/env.ts:18` | Required by Prisma (`validate`/`migrate`). |
-| `JWT_SECRET` | Yes | No | `apps/api/src/modules/auth/auth.service.ts:19`, `apps/api/src/common/guards/jwt-auth.guard.ts:78`, `apps/api/src/config/env.ts:30` | Runtime fails closed if missing or `< 32` chars; optional in `env.ts`. |
-| `ENCRYPTION_KEY` | Yes | No | `apps/api/src/common/utils/crypto.util.ts:14`, `apps/api/src/config/env.ts:35` | Runtime fails closed if invalid/missing; optional in `env.ts`. |
-| `REDIS_URL` | Yes | No | `apps/api/src/common/queues/queue.service.ts:22`, `apps/api/src/common/queues/v11.queues.ts:20,34`, `apps/api/src/config/env.ts:19`, `apps/api/scripts/verify-redis-bullmq.ts:8,22`, `apps/worker/app/core/config.py:11` | Supports `redis://` and `rediss://`; defaults to `redis://localhost:6379`. |
-| `GEMINI_API_KEY` | Yes | `apps/worker/.env.example` | `apps/api/src/adapters/llmPlanner.adapter.ts:30,109`, `apps/api/src/integrations/ai/gemini.provider.ts:11`, `apps/api/src/modules/ai-writer/prompt-agent.service.ts:215`, `apps/api/src/config/env.ts:36`, `apps/worker/app/core/config.py:12`, `apps/worker/app/ai/email_generator.py:24` | Used across API and Worker. |
-| `LLM_PROVIDER` | Yes | No | `apps/api/src/adapters/llmPlanner.adapter.ts:103`, `apps/api/src/config/env.ts:38` | Defaults to `gemini`. |
-| `LLM_MODEL` | Yes | No | `apps/api/src/adapters/llmPlanner.adapter.ts:31,110`, `apps/api/src/config/env.ts:42` | Defaults to `gemini-2.5-flash`. Worker `business_analyzer.py` ignores this and hardcodes `gemini-2.0-flash`. |
-| `GOOGLE_PLACES_API_KEY` | Yes | No | `apps/api/src/adapters/placesSearch.adapter.ts:126`, `apps/api/src/config/env.ts:37` | Required only when executing `search_places`. |
-| `AWS_ACCESS_KEY_ID` | Yes | No | `apps/api/src/integrations/email/ses.provider.ts:25`, `apps/api/src/config/env.ts:46` | Missing keys silently trigger simulated SES sends. |
-| `AWS_SECRET_ACCESS_KEY` | Yes | No | `apps/api/src/integrations/email/ses.provider.ts:26`, `apps/api/src/config/env.ts:47` | Missing keys silently trigger simulated SES sends. |
-| `AWS_REGION` | Yes | No | `apps/api/src/integrations/email/ses.provider.ts:24`, `apps/api/src/config/env.ts:48` | Defaults to `us-east-1`. |
-| `WORKER_URL` | Yes | No | `apps/api/src/common/utils/worker-client.util.ts:2`, `apps/api/src/config/env.ts:55` | **Required** in `env.ts` (API fails boot if unset). |
-| `INTERNAL_WORKER_SECRET` | Yes | `apps/worker/.env.example` | `apps/api/src/common/utils/worker-client.util.ts:10`, `apps/api/src/config/env.ts:61`, `apps/worker/app/core/config.py:14`, `apps/worker/app/core/security.py:12` | Shared header `X-Worker-Secret`. |
-| `NEXT_PUBLIC_API_URL` | Yes | No | `apps/web/next.config.ts:3`, `apps/web/src/lib/api.ts:4`, plus 8 page/component files in `apps/web/src/` | Defaults to `http://localhost:3001/api`. |
+# 3. Push schema to Neon/PostgreSQL (after creating .env from .env.example)
+npm run db:push
 
-### 3B. Variables Read by Code / Validated in Config but MISSING from Root `.env.example`
+# 4. Run Backend API (port 3001)
+npm run dev:api
 
-| Variable | Where Read in Code | Default / Behavior | Impact of Omission |
-|---|---|---|---|
-| `AWS_SES_FROM_EMAIL` | `apps/api/src/integrations/email/ses.provider.ts:122`, `apps/api/src/modules/campaigns/campaigns.service.ts:279`, `apps/api/src/config/env.ts:53` | Falls back to `noreply@mrmoutreach.ai` | **Bug:** `.env.example` & `render.yaml` set `SES_FROM_EMAIL`, so configured sender email is ignored! |
-| `API_PUBLIC_URL` | `apps/api/src/modules/campaigns/campaigns.service.ts:314`, `apps/api/src/modules/suppressions/suppressions.service.ts:247`, `apps/api/src/config/env.ts:54` | Falls back to `http://localhost:3001/api` | **Bug:** Missing from `.env.example` and `render.yaml`; production unsubscribe & tracking URLs point to `localhost:3001`. |
-| `CORS_ORIGINS` | `apps/api/src/common/security/core-security.ts:18`, `apps/api/src/common/utils/cookie.util.ts:41`, `apps/api/src/config/env.ts:62` | Defaults to `http://localhost:3000` | Production cross-origin browser requests will fail CORS/Origin checks unless explicitly configured. |
-| `PORT` | `apps/api/src/main.ts:24`, `apps/api/src/config/env.ts:15` | `3001` | Undocumented in root `.env.example`. |
-| `NODE_ENV` | `apps/api/src/common/utils/cookie.util.ts:7,20`, `apps/api/src/config/env.ts:14`, `apps/api/prisma/seed-demo.ts:24` | `development` | Controls `Secure` / `SameSite` auth cookie flags and demo seed guard. |
-| `EXPORT_STORAGE_DIR` | `apps/api/src/workers/v11.workers.ts:42`, `apps/api/src/config/env.ts:63` | `<cwd>/storage/exports` | Local XLSX export storage path. |
-| `DISABLE_BULLMQ_WORKERS` | `apps/api/src/modules/scrape-jobs/scrape-jobs.processor.ts:54`, `apps/api/src/workers/v11.workers.ts:420` | Unset (workers enabled) | Disables BullMQ workers when set to `'true'`. |
-| `DISABLE_EMBEDDED_WORKERS` | `apps/api/src/workers/v11-worker.lifecycle.ts:21` | Unset (lifecycle enabled) | Duplicate toggle separate from `DISABLE_BULLMQ_WORKERS`. |
-| `ALLOW_DEMO_SEED` | `apps/api/prisma/seed-demo.ts:24` | Refuses to seed unless `'true'` | Required for local `npm --workspace=apps/api run seed:demo`. |
-| `DEMO_USER_PASSWORD` | `apps/api/prisma/seed-demo.ts:35` | Falls back to demo password | Overrides seeded demo password locally. |
-| `DATABASE_URL_UNPOOLED` | `apps/api/src/config/env.ts:17` | Optional | Accepted in Zod schema only; not read by Prisma or services. |
-| `ENVIRONMENT` | `apps/worker/app/core/config.py:10` | `development` | Worker environment label (not currently used in logic). |
-| `API_BASE_URL` | `apps/worker/app/core/config.py:13` | `http://localhost:3001/api` | Present in `apps/worker/.env.example`, missing from root `.env.example`; not currently referenced by worker routes. |
+# 5. Run Frontend Web (port 3000)
+npm run dev:web
 
-### 3C. Variables in `.env.example` Files That NOTHING Uses at Runtime
-
-| Variable | Defined In | Status | Details |
-|---|---|---|---|
-| `SES_FROM_EMAIL` | Root `.env.example:25`, `render.yaml:64`, `apps/api/src/config/env.ts:52` | **Unused at runtime (Mismatch)** | Code reads `AWS_SES_FROM_EMAIL` instead (`ses.provider.ts:122`, `campaigns.service.ts:279`). |
-| `JWT_EXPIRATION` | Root `.env.example:7`, `render.yaml:42`, `apps/api/src/config/env.ts:31` | **Unused at runtime** | `apps/api/src/modules/auth/auth.service.ts:40` hardcodes `expiresIn: '7d'`. |
-| `OPENAI_API_KEY` | `apps/worker/.env.example:1` | **Unused** | Nothing in `apps/worker` or `apps/api` reads `OPENAI_API_KEY` (despite `openai` in `requirements.txt`). |
-| `GOOGLE_GEMINI_API_KEY` | `apps/worker/.env.example:2` | **Unused** | Worker only reads `GEMINI_API_KEY`. |
-| `API_BASE_URL` | `apps/worker/.env.example:4` | **Parsed only, never used** | Loaded into `settings.API_BASE_URL` in `apps/worker/app/core/config.py:13` but unreferenced in worker endpoints/services. |
+# 6. Setup & Run Python Worker (port 8001)
+cd apps/worker
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8001
+```
 
 ---
 
-## 4. `.gitignore` Coverage & Secret Leak Scan
+## 3. Environment Variables Audit
 
-### 4A. `.gitignore` Audit
+### Variables Read in Code vs `.env.example`
 
-| File / Pattern | Root `.gitignore` | `apps/web/.gitignore` | Assessment |
-|---|---|---|---|
-| `.env` | Covered (`L14`) | Covered via `.env*` (`L34`) | Present |
-| `apps/api/.env`, `apps/worker/.env`, `apps/web/.env.local` | Covered explicitly (`L15-17`) | Covered via `.env*` (`L34`) | Present |
-| `.env.local`, `.env.*.local` | Covered (`L18-21`) | Covered (`L34`) | Present |
-| `.env.*` general (e.g., `.env.production`, `.env.staging`, `apps/api/.env.local`) | **Missing** | Covered (`L34`) | **Gap:** Root `.gitignore` lists specific `.env` paths rather than `.env.*` + `!.env.example`. |
-| `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*service-account*.json` | **Missing** | Only `*.pem` (`L25`) | **Gap:** Key/certificate files dropped at root or `apps/api/` are not ignored. |
-| `.neon` | Covered (`L65`) | N/A | Present |
+| Variable | Where Read in Code | Default in Code | In Root `.env.example`? | In App `.env.example`? | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `DATABASE_URL` | `packages/database/prisma/schema.prisma:3` | None | Yes | `apps/api/.env.example`: Yes | Matched |
+| `JWT_SECRET` | `apps/api/src/common/guards/jwt-auth.guard.ts:15`, `apps/api/src/modules/auth/auth.service.ts:9` | Hardcoded dev secret string | Yes | `apps/api`: No | Matched (root) |
+| `ENCRYPTION_KEY` | `apps/api/src/common/utils/crypto.util.ts:8` | Hardcoded dev key string | Yes | `apps/api`: No | Matched (root) |
+| `GEMINI_API_KEY` | `apps/api/src/integrations/ai/gemini.provider.ts:11`, `apps/worker/app/core/config.py:11`, `apps/worker/app/ai/email_generator.py:24` | `""` | Yes | `apps/worker`: No (uses `GOOGLE_GEMINI_API_KEY` instead) | Name mismatch in `apps/worker/.env.example` |
+| `AWS_ACCESS_KEY_ID` | `apps/api/src/integrations/email/ses.provider.ts:15` | `undefined` (simulation mode) | Yes | `apps/api`: No | Matched (root) |
+| `AWS_SECRET_ACCESS_KEY` | `apps/api/src/integrations/email/ses.provider.ts:16` | `undefined` (simulation mode) | Yes | `apps/api`: No | Matched (root) |
+| `AWS_REGION` | `apps/api/src/integrations/email/ses.provider.ts:14` | `'us-east-1'` | Yes | `apps/api`: No | Matched (root) |
+| `WORKER_URL` | `apps/api/src/modules/ai-analysis/ai-analysis.service.ts:10`, `campaigns.service.ts:126`, `email-drafts.service.ts:12`, `website-audit.service.ts:8` | `'http://localhost:8001'` | Yes | `apps/api`: No | Matched (root) |
+| `NEXT_PUBLIC_API_URL` | `apps/web/src/lib/api.ts:4`, `apps/web/src/lib/api-client.ts:4` | `'http://localhost:3001/api'` | Yes | — | Matched (root) |
+| `REDIS_URL` | `apps/worker/app/core/config.py:10` | `'redis://localhost:6379'` | Yes | `apps/worker`: No | Matched (root) |
+| `AWS_SES_FROM_EMAIL` | `apps/api/src/integrations/email/ses.provider.ts:64` | `'noreply@mrmoutreach.ai'` | **Missing** (root has `SES_FROM_EMAIL`) | No | **Used, missing from `.env.example`** |
+| `API_PUBLIC_URL` | `apps/api/src/modules/campaigns/campaigns.service.ts:237` | `'http://localhost:3001/api'` | **Missing** | No | **Used, missing from `.env.example`** |
+| `CORS_ORIGINS` | `apps/api/src/main.ts:16-17` | localhost list | **Missing** | No | **Used, missing from `.env.example`** |
+| `PORT` | `apps/api/src/main.ts:33` | `3001` | **Missing** | No | **Used, missing from `.env.example`** |
+| `ENVIRONMENT` | `apps/worker/app/core/config.py:9`, `apps/worker/app/main.py:28` | `'development'` | **Missing** | No | **Used, missing from `.env.example`** |
+| `API_BASE_URL` | `apps/worker/app/core/config.py:12` | `'http://localhost:3001/api'` | **Missing** | `apps/worker`: Yes (`http://localhost:3001` without `/api`) | **Missing from root `.env.example`** |
 
-### 4B. Working Tree & Git History Secret Scan
+### Variables in `.env.example` Files That Nothing Uses
 
-Scanned the entire working tree and full commit history (`git log --all`, `git ls-files`, `-S"SECRET"`, and credential markers `AIza`, `AKIA`, `sk-`, `ghp_`, `npg_`, `BEGIN PRIVATE KEY`, `postgresql://`, `rediss://`, `JWT_SECRET=`). **No secret values are printed.**
-
-| Check | Result | File & Commit Evidence |
-|---|---|---|
-| Tracked `.env` / key / certificate files (`git ls-files`) | **Clean** | Only `.env.example`, `apps/api/.env.example`, `apps/worker/.env.example` are tracked. Local `apps/web/.env.local` is untracked and gitignored. |
-| Historical committed `.env` or secret files (`git log --all`) | **Clean** | Zero `.env`, `.pem`, `.key`, or credential JSON files were ever committed across all commits (`e9b6159` through `01e8cb3`). |
-| `git log --all -S"SECRET"` hits | **Clean (code/docs/placeholders only)** | Matches only env variable names (`JWT_SECRET`, `AWS_SECRET_ACCESS_KEY`, `INTERNAL_WORKER_SECRET`) in `.env.example`, `render.yaml`, `docs/DEPLOYMENT_AND_SES_SETUP.md`, `apps/api/src/...`, `apps/worker/app/...`, test files, and `.agents`/`.claude` skill docs (commits `e9b6159`, `a139355`, `7a322a6`, `fa8567b`, `3aa467f`, `3eb7b5f`, `c94ce95`). |
-| Real API keys / cloud DB URLs (`AIza`, `AKIA`, `sk-`, `ghp_`, `npg_`, `neon.tech`, `upstash.io`, private keys) | **Clean** | Zero live secrets found in working tree or git history. Matches in commit `3aa467f` (`docs/repo-audit.md`) were pattern documentation strings only; `postgresql://` in commits `e9b6159` / `a139355` (`.env.example`, `apps/api/.env.example`) are localhost placeholders. |
-| Hardcoded fallback secrets in runtime code | **Clean (with 1 dev-seeder note)** | `auth.service.ts`, `jwt-auth.guard.ts`, `crypto.util.ts`, `worker-client.util.ts`, and `apps/worker/app/core/security.py` all fail closed with no hardcoded fallback secret. Note: `apps/api/prisma/seed-demo.ts:35,449` contains a default local demo password fallback and logs it to stdout (guarded by `NODE_ENV !== 'production' && ALLOW_DEMO_SEED === 'true'`). |
+| Variable | Defined In | Notes |
+| :--- | :--- | :--- |
+| `DIRECT_URL` | `.env.example` | Not referenced in `packages/database/prisma/schema.prisma` (`directUrl` is omitted) or anywhere in code. |
+| `JWT_EXPIRATION` | `.env.example` | `auth.service.ts` hardcodes `{ expiresIn: '7d' }` instead of reading `JWT_EXPIRATION`. |
+| `SES_FROM_EMAIL` | `.env.example` | Code reads `AWS_SES_FROM_EMAIL` (`ses.provider.ts:64`), not `SES_FROM_EMAIL`. |
+| `OPENAI_API_KEY` | `apps/worker/.env.example` | No OpenAI integration exists in `apps/worker/app/` (only `openai==1.58.1` in `requirements.txt`). |
+| `GOOGLE_GEMINI_API_KEY` | `apps/worker/.env.example` | Code reads `GEMINI_API_KEY`, not `GOOGLE_GEMINI_API_KEY`. |
 
 ---
 
-## 5. Database Schema, Prisma Models & Migrations
+## 4. Secret & `.gitignore` Check
 
-### 5A. Prisma Setup
+### `.gitignore` Coverage
 
-- **Schema Location:** `packages/database/prisma/` using multi-file `previewFeatures = ["prismaSchemaFolder"]` (`packages/database/prisma/schema.prisma:9` — Prisma 6.19.3 emits a deprecation warning because `prismaSchemaFolder` is now GA).
-- **Datasource:** PostgreSQL (`url = env("DATABASE_URL")`, `directUrl = env("DIRECT_URL")`).
-- **Prisma CLI / Client Version:** Declared `^6.2.0`, installed `6.19.3`.
-- **Important Build Footgun:** Root `package.json` runs `--schema=packages/database/prisma` (directory), whereas `packages/database/package.json` runs `prisma generate` (which loads `prisma/schema.prisma` alone without the `models/` and `enums/` subdirectories, generating an empty client that breaks `apps/api` builds!).
+| Path Checked | Rule Matching | Status |
+| :--- | :--- | :--- |
+| `.env` | `.gitignore:14` (`.env`) | Ignored |
+| `apps/api/.env`, `apps/worker/.env`, `packages/database/.env` | `.gitignore:14` (`.env`) | Ignored |
+| `apps/web/.env.local` | `apps/web/.gitignore:34` (`.env*`) | Ignored |
+| `*.pem`, `*.key`, `credentials.json`, `service-account*.json` | **No explicit rules in root `.gitignore`** | **Gap** (not ignored if created) |
 
-### 5B. Prisma Models (31 Models) & Enums (16 Enums)
+### Working Tree & Git History Secret Scan
 
-| Schema File (`packages/database/prisma/...`) | Models / Enums | RLS Enabled in Migrations? |
-|---|---|---|
-| `enums/ai-enums.prisma` | `AnalysisStatus`, `OpportunityPriority`, `DraftStatus`, `AgentRunStatus` | N/A |
-| `enums/common-enums.prisma` | `UserRole`, `RecordStatus`, `JobStatus`, `ScrapeJobStatus`, `EmailStatus` | N/A |
-| `enums/email-enums.prisma` | `CampaignStatus`, `RecipientStatus`, `CampaignLeadStatus`, `ExportStatus`, `MessageStatus`, `EmailEventType`, `SuppressionReason` | N/A |
-| `enums/lead-enums.prisma` | `ActivityType`, `LeadStatus`, `EmailValidationStatus`, `EmailSource`, `LeadSourceType`, `ContactType`, `VerificationStatus` | N/A |
-| `models/organization.prisma` | `Organization` | No (tenant root table) |
-| `models/user.prisma` | `User` | No (global identity table) |
-| `models/membership.prisma` | `Membership` | Yes (`workspace_id` OR `user_id`) |
-| `models/lead.prisma` | `Lead` | Yes (`organizationId`) |
-| `models/lead-contact.prisma` | `LeadContact` | Yes (`organizationId`) |
-| `models/lead-note.prisma` | `LeadNote` | Yes (`organizationId`) |
-| `models/lead-tag.prisma` | `LeadTag`, `LeadTagAssignment` | `LeadTag`: Yes; **`LeadTagAssignment`: Missing** (no `organizationId`) |
-| `models/lead-activity.prisma` | `LeadActivity` | **Missing** (no `organizationId`) |
-| `models/lead-source.prisma` | `LeadSource` | **Missing** (no `organizationId`) |
-| `models/saved-view.prisma` | `SavedView` | Yes (`organizationId`) |
-| `models/scrape-job.prisma` | `ScrapeJob` | Yes (`organizationId`) |
-| `models/website-audit.prisma` | `WebsiteAudit` | Yes (`organizationId`) |
-| `models/ai-analysis.prisma` | `AiAnalysis` | Yes (`organizationId`) |
-| `models/service-offering.prisma` | `ServiceOffering` | Yes (`organizationId`) |
-| `models/email-template.prisma` | `EmailTemplate` | Yes (`organizationId`) |
-| `models/email-draft.prisma` | `EmailDraft` *(unused by API)* | Yes (`organizationId`) |
-| `models/email-log.prisma` | `EmailLog` | Yes (`organizationId` OR `email_tracking_id`) |
-| `models/email-message.prisma` | `EmailMessage` | Yes (`organizationId` OR `ses_message_id`) |
-| `models/email-event.prisma` | `EmailEvent`, `WebhookEvent` | `EmailEvent`: Yes; `WebhookEvent`: No (global dedup table) |
-| `models/campaign.prisma` | `Campaign` | Yes (`organizationId`) |
-| `models/campaign-recipient.prisma` | `CampaignRecipient` | Yes (`organizationId`) |
-| `models/sending-account.prisma` | `SendingAccount` | Yes (`organizationId`) |
-| `models/smtp-account.prisma` | `SmtpAccount` | Yes (`organizationId`) |
-| `models/suppression.prisma` | `Suppression`, `UnsubscribeToken` | Yes (`organizationId`; `UnsubscribeToken` also allows `unsubscribe_token_hash`) |
-| `models/automation-job.prisma` | `AutomationJob` | Yes (`organizationId`) |
-| `models/usage-record.prisma` | `UsageRecord` | Yes (`organizationId`) |
-| `models/audit-log.prisma` | `AuditLog` | Yes (`organizationId`) |
-| `models/v11-models.prisma` | `Template`, `ExportJob`, `Draft`, `AgentRun` | Yes (`organizationId` with `NULLIF`) |
+| Check | Scope | Result | File / Commit Evidence |
+| :--- | :--- | :--- | :--- |
+| Tracked `.env` / key files | `git ls-files` & working tree | **Clean** | Only `.env.example`, `apps/api/.env.example`, `apps/worker/.env.example` are tracked. |
+| Committed `.env` / key files in history | `git log --all --name-only` (all 19 commits) | **Clean** | Only `.env.example` files appear in history. |
+| Regex scan for live key patterns (`sk-`, `AKIA`, `AIza`, `ghp_`, `xox[bp]-`, `-----BEGIN`, `postgresql://...neon.tech`) | `git log --all -G` & working tree | **Clean** | No live provider keys or real connection strings found. |
+| Pickaxe scan (`-S"SECRET"`, `-S"API_KEY"`, `-S"postgresql://"`) | `git log --all` | **Clean** | Matches only `.env.example` placeholders, NestJS skill docs, and `process.env` reads in `ses.provider.ts` (`fa8567b`), `jwt-auth.guard.ts` / `auth.service.ts` (`7a322a6`), `gemini.provider.ts` (`a139355`), and worker files. |
+| Historical `.env.example` values | Commits `e9b6159`, `a139355` | **Clean** | All populated values are placeholder examples (e.g., `e9b6159` had placeholder `SMTP_*` and `JWT_SECRET` examples). |
+| Hardcoded fallback secrets in source | Working tree | **Issue (Code)** | Hardcoded fallback dev secrets exist in `apps/api/src/common/guards/jwt-auth.guard.ts:15`, `apps/api/src/modules/auth/auth.service.ts:9`, and `apps/api/src/common/utils/crypto.util.ts:8` if env vars are unset. |
 
-### 5C. Migrations & Schema Risks
+---
 
-| Migration Folder | Purpose | Critical Issues |
-|---|---|---|
-| *(Missing baseline migration)* | Base table creation (`organizations`, `users`, `leads`, `campaigns`, etc.) | **CRITICAL:** Neither migration creates the base tables; `prisma migrate deploy` (used as `preDeployCommand` in `render.yaml:23`) **will fail on a fresh Neon database** unless `prisma db push` ran first. |
-| `20261203000000_rls_and_hardening/migration.sql` | Adds enum values, `scrape_jobs` idempotency columns, `webhook_events` table, and `ENABLE`/`FORCE ROW LEVEL SECURITY` on 24 tables. | Does not use `NULLIF(current_setting(...), '')` (unlike v1.1 migration); does not create the `mrm_app_user` non-`BYPASSRLS` role referenced in `render.yaml:37`. |
-| `20261203160000_v11_schema_and_rls/migration.sql` | Adds v1.1 enums, columns on `leads` & `website_audits`, creates `templates`, `export_jobs`, `drafts`, `agent_runs`, and enables/forces RLS. | Same: no least-privilege role creation; `lead_activities`, `lead_sources`, `lead_tag_assignments` remain without RLS. |
+## 5. Database Schema & Migrations
+
+- **ORM & Provider:** Prisma `^6.2.0`, PostgreSQL (`packages/database/prisma/schema.prisma`, using `prismaSchemaFolder` preview feature).
+- **Migrations:** **None** — no `migrations/` directory exists in `packages/database/prisma/` or `apps/api/`. Schema changes rely on `prisma db push` (`npm run db:push`).
+- **Dual Prisma Modules in API:** `apps/api/src/prisma/` (canonical `PrismaService` & `@Global()` `PrismaModule`) and `apps/api/src/database/prisma/` (re-exports `../../prisma/...`).
+
+### Enums (`packages/database/prisma/enums/`)
+
+| File | Enums |
+| :--- | :--- |
+| `ai-enums.prisma` | `AnalysisStatus`, `OpportunityPriority`, `DraftStatus` |
+| `common-enums.prisma` | `UserRole`, `RecordStatus`, `JobStatus`, `ScrapeJobStatus`, `EmailStatus` |
+| `email-enums.prisma` | `CampaignStatus`, `RecipientStatus`, `MessageStatus`, `EmailEventType`, `SuppressionReason` |
+| `lead-enums.prisma` | `ActivityType`, `LeadStatus`, `LeadSourceType`, `ContactType`, `VerificationStatus` |
+
+### Models (`packages/database/prisma/models/` — 28 Models across 26 Files)
+
+| File | Model(s) | Table (`@@map`) | Org-Scoped (`organizationId`) | Key Constraints / Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `organization.prisma` | `Organization` | `organizations` | Root tenant | Unique `slug` |
+| `user.prisma` | `User` | `users` | No | Unique `email` |
+| `membership.prisma` | `Membership` | `memberships` | Yes | Unique `[organizationId, userId]`, `role: UserRole` |
+| `lead.prisma` | `Lead` | `leads` | Yes | Soft delete (`deletedAt`), `verificationStatus`, `status` |
+| `lead-contact.prisma` | `LeadContact` | `lead_contacts` | Yes | Linked to `Lead` |
+| `lead-activity.prisma` | `LeadActivity` | `lead_activities` | No (via `leadId`) | Activity timeline & tasks |
+| `lead-note.prisma` | `LeadNote` | `lead_notes` | Yes | Linked to `Lead` & `User` |
+| `lead-source.prisma` | `LeadSource` | `lead_sources` | No (via `leadId`) | Import provenance |
+| `lead-tag.prisma` | `LeadTag`, `LeadTagAssignment` | `lead_tags`, `lead_tag_assignments` | Yes (`LeadTag`) | Unique `[organizationId, name]`, `[leadId, tagId]` |
+| `website-audit.prisma` | `WebsiteAudit` | `website_audits` | Yes | Scores + `evidence` JSON |
+| `ai-analysis.prisma` | `AiAnalysis` | `ai_analyses` | Yes | Token counts & `estimatedCost` |
+| `service-offering.prisma` | `ServiceOffering` | `service_offerings` | Yes | Unique `[organizationId, slug]` |
+| `saved-view.prisma` | `SavedView` | `saved_views` | Yes | Stores filter/column configs |
+| `email-template.prisma` | `EmailTemplate` | `email_templates` | Yes | Subject/body templates |
+| `email-draft.prisma` | `EmailDraft` | `email_drafts` | Yes | Approval workflow (`DraftStatus`) |
+| `campaign.prisma` | `Campaign` | `campaigns` | Yes | Linked to `SmtpAccount` / `SendingAccount` |
+| `campaign-recipient.prisma` | `CampaignRecipient` | `campaign_recipients` | Yes | Unique `[campaignId, normalizedEmail]` |
+| `sending-account.prisma` | `SendingAccount` | `sending_accounts` | Yes | SES/SMTP abstraction (unused by services) |
+| `smtp-account.prisma` | `SmtpAccount` | `smtp_accounts` | Yes | `passwordEncrypted` (AES-256-GCM) |
+| `email-log.prisma` | `EmailLog` | `email_logs` | Yes | Used by `CampaignsService` |
+| `email-message.prisma` | `EmailMessage` | `email_messages` | Yes | `providerMessageId` unique (unused) |
+| `email-event.prisma` | `EmailEvent` | `email_events` | Yes | `providerEventId` unique (unused) |
+| `suppression.prisma` | `Suppression`, `UnsubscribeToken` | `suppressions`, `unsubscribe_tokens` | Yes | Unique `[organizationId, normalizedEmail]`, `tokenHash` unique (`UnsubscribeToken` unused) |
+| `scrape-job.prisma` | `ScrapeJob` | `scrape_jobs` | Yes | Unused by services |
+| `automation-job.prisma` | `AutomationJob` | `automation_jobs` | Yes | Unused by services |
+| `usage-record.prisma` | `UsageRecord` | `usage_records` | Yes | Unused by services (`UsageService` queries `AiAnalysis`/`EmailLog`) |
+| `audit-log.prisma` | `AuditLog` | `audit_logs` | Yes | Unused by services |
 
 ---
 
 ## 6. Tests, CI, Linting & Formatting Setup
 
-| Category | Scope | Existing Setup / Files | Status & Gaps |
-|---|---|---|---|
-| **Unit / Security Tests (API)** | `apps/api` | `apps/api/vitest.config.ts` (`include: ['**/*.spec.ts']`), `apps/api/src/app.controller.spec.ts` (starter), `apps/api/test/security.spec.ts` (381 lines, mocked Prisma/SES/SNS), `apps/api/test/security-primitives.test.ts` (`node:test`) | **Partial:** `security-primitives.test.ts` is **skipped by `npm test`** because of `.test.ts` suffix. No real-DB RLS tests, no RBAC tests, and `security.spec.ts:275` mocks out `verifySnsSignature`. |
-| **E2E Tests (API)** | `apps/api` | `apps/api/vitest.config.e2e.ts`, `apps/api/test/app.e2e-spec.ts` (tests `GET /` only) | **Minimal:** Starter test only; no `test:e2e` script in `apps/api/package.json`. |
-| **Eval Harness (API)** | `apps/api` | `apps/api/scripts/eval/{run-all-evals,eval-xlsx-and-templates,eval-email-analysis,eval-prompt-agent,eval-mock-ses-throughput}.ts` (`npm --workspace=apps/api run eval:v11`) | **Partial:** Synthetic/mocked only (`eval-prompt-agent` uses hardcoded simulated output; `eval-mock-ses-throughput` uses an in-memory `Set`). |
-| **Worker Tests** | `apps/worker` | `apps/worker/tests/test_worker_security.py` (pytest, 75 lines: `X-Worker-Secret` on `/internal/scrape` + SSRF IP checks) | **Partial:** Does not test `/jobs/audit`, `/jobs/analyze`, `/ai/generate-email`, redirect-based SSRF, or Gemini parsing. |
-| **Frontend Tests** | `apps/web` | **None** | **Missing:** Zero unit, component, or Playwright/Cypress E2E tests. |
-| **CI / CD** | Root | **No `.github/workflows/` directory**; deployment configs exist (`render.yaml`, `apps/web/vercel.json`, `infrastructure/docker/*.Dockerfile`) | **Missing:** No automated CI pipeline running typecheck, lint, tests, or builds on push/PR. `web.Dockerfile:7` runs broken `npm run build --filter=web`. |
-| **Linting** | Monorepo | `apps/web/eslint.config.mjs` (ESLint 9 + `eslint-config-next`); `apps/api/.oxlintrc.json` + `apps/api/package.json` `"lint": "eslint ..."` | **Broken in API & Worker:** Neither `eslint` nor `oxlint` is installed in `apps/api/package.json` or root `package.json` (so `npm run lint` fails in `api`). No Python linter (`ruff`/`flake8`) configured. |
-| **Formatting** | Monorepo | `apps/api/.prettierrc` (`singleQuote`, `trailingComma: all`) + `"format": "prettier ..."` | **Broken / Missing:** `prettier` is not installed anywhere in `package.json`; no formatting config in root, `apps/web`, or `apps/worker` (`black`/`ruff format`). |
+| Category | Item | Location | Status / Notes |
+| :--- | :--- | :--- | :--- |
+| **Unit Tests (API)** | `AppController` spec | `apps/api/src/app.controller.spec.ts` | Scaffolded default `"Hello World!"` test only. |
+| **E2E Tests (API)** | `AppController (e2e)` | `apps/api/test/app.e2e-spec.ts` | Scaffolded default `GET /` test only; uses `supertest`. |
+| **Test Runner Config (API)** | Vitest configs | `apps/api/vitest.config.ts`, `apps/api/vitest.config.e2e.ts` | `vitest` is **not** in `apps/api/package.json` dependencies or scripts. |
+| **Tests (Web)** | — | — | **Missing** (no `*.test.*` or `*.spec.*` files in `apps/web`). |
+| **Tests (Worker)** | `tests/__init__.py` | `apps/worker/tests/` | Empty package; `pytest` & `pytest-asyncio` listed in `pyproject.toml` `[project.optional-dependencies].dev`, no tests written. |
+| **CI/CD** | GitHub Actions / GitLab CI | — | **Missing** (no `.github/workflows`, `.gitlab-ci.yml`, etc.). |
+| **Linting (API)** | ESLint + Oxlint | `apps/api/package.json`, `apps/api/.oxlintrc.json` | `lint` script runs `eslint "{src,apps,libs,test}/**/*.ts" --fix`, but no `eslint.config.*` exists in `apps/api`; `.oxlintrc.json` exists with `typescript/no-floating-promises: error`. |
+| **Linting (Web)** | ESLint 9 | `apps/web/eslint.config.mjs` | Uses `eslint-config-next/core-web-vitals` and `eslint-config-next/typescript`. |
+| **Linting (Worker)** | — | — | **Missing** (no `ruff`, `flake8`, `black`, or `mypy` config). |
+| **Formatting** | Prettier | `apps/api/.prettierrc` | `singleQuote: true`, `trailingComma: "all"`; `prettier` is not listed in `apps/api/package.json` `devDependencies`. |
 
 ---
 
 ## 7. Security Quick Scan
 
-### 7A. Frontend (`apps/web`)
+### Frontend (`apps/web`)
 
-| Checklist Category | Status | Evidence (Files & Lines) | Key Findings & Gaps |
-|---|---|---|---|
-| **UI and mobile** | **Partial** | `apps/web/src/components/layout/AppShell.tsx:50-192`, `apps/web/src/app/globals.css:1-35`, `apps/web/src/components/ui/GlassCard.tsx:15-68`, `apps/web/src/app/page.tsx`, `apps/web/src/app/(dashboard)/page.tsx` | Mobile drawer exists in `AppShell`, **but theme migration broke contrast across most pages**: `globals.css` dropped `.glass-card`, `.btn-lime`, and shadcn variables (`--card`, `--primary`, `--background`, etc.), causing white-on-white unreadable text on `/dashboard`, `/leads`, `/campaigns`, `/settings`, `/agent`, `/templates`, and unstyled buttons on `/login`/`/register`. Root `/` has a parallel-page conflict (`app/page.tsx` vs `(dashboard)/page.tsx`); 8 dashboard subroutes are empty 8-line stubs; 9+ routes are missing from the sidebar. |
-| **Forms** | **Partial** | `apps/web/src/app/(auth)/login/page.tsx:29-60`, `register/page.tsx:24-61`, `forgot-password/page.tsx:17-36`, `apps/web/src/components/services/service-offerings-manager.tsx:73-111`, `apps/web/src/app/(dashboard)/pipeline/page.tsx:92` | `react-hook-form` and `zod` are installed in `package.json` but imported by **0 files**. `/forgot-password` is a fake `setTimeout` stub. `service-offerings-manager.tsx` lacks double-submit guards and silently swallows errors. `<Toaster />` is only mounted on `/pipeline`, so `sonner` error/success toasts fail silently on all other routes. |
-| **Security and storage** | **Partial** | `apps/web/src/lib/auth-api.ts:66-105`, `apps/web/next.config.ts:11-42`, `apps/web/vercel.json:5-23`, `apps/web/src/app/(dashboard)/layout.tsx:26-65`, `apps/web/src/components/analysis/analysis-hub-view.tsx:232`, `apps/web/src/components/templates/TemplateMapperStudio.tsx:358` | **Good:** Zero `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `document.cookie`, or JWTs in `localStorage`; `credentials: 'include'` / `withCredentials: true` used consistently. **Gaps:** No `middleware.ts` route protection and `DashboardLayout` never redirects unauthenticated users or renders `sessionExpired`; CSP allows `'unsafe-inline' 'unsafe-eval'` in `script-src`; missing HSTS header in `next.config.ts`/`vercel.json`; naive `startsWith('http')` external link checks in `analysis-hub-view.tsx` and `email-studio-workspace.tsx`; unvalidated `downloadUrl` href in `TemplateMapperStudio.tsx`. |
-| **Accessibility and privacy UX** | **Partial** | `apps/web/src/app/globals.css:30-35`, `apps/web/src/components/ui/dialog.tsx:10-24`, `apps/web/src/components/layout/command-menu.tsx:188-354`, `apps/web/src/components/layout/cookie-consent-banner.tsx`, `apps/web/src/app/{privacy,terms,unsubscribe}/page.tsx` | **Good:** `prefers-reduced-motion`, landmark tags, and human-approval UI gates on `/agent`. **Gaps:** Custom dialogs/drawers lack `role="dialog"`, `aria-modal`, focus traps, and `Escape` handlers; `CookieConsentBanner` is never mounted (breaking footer `"Cookie Settings"`); `/privacy` & `/terms` link to non-existent `/settings#data-deletion` and omit email open-tracking pixel disclosure; `AppShell` topbar `⌘K` input is unwired. |
-| **Performance and release hygiene** | **Partial** | `apps/web/package.json:7,13,29`, `apps/web/next.config.ts:24-25`, `apps/web/src/lib/providers.tsx`, `apps/web/src/app/error.tsx:21`, `apps/web/src/components/leads/leads-manager.tsx` | `@tanstack/react-query` (`providers.tsx`) is never mounted (0 `useQuery` calls). `next build --webpack` is paired with `@tailwindcss/turbopack` and no `postcss.config`. Major dead code (`leads-manager.tsx` 1,179 lines, `templates-manager.tsx` 522 lines, `campaigns-api.ts`, 8 stub pages). 10 hardcoded `http://localhost:3001/api` fallbacks; `error.tsx:21` exposes raw `error.message`; 23 `: any` usages despite `strict: true`. |
+| Category | Item | Status | Evidence |
+| :--- | :--- | :--- | :--- |
+| **UI & Mobile** | Responsive breakpoints & mobile navigation | **Partial** | `sm:`/`md:`/`lg:` classes used in pages (`42` matches), but sidebar is `hidden md:flex` in `apps/web/src/app/(dashboard)/layout.tsx` with no mobile drawer/hamburger menu (`0` `md:hidden` matches). |
+| **Forms** | Client-side schema validation & form library | **Partial** | `react-hook-form`, `@hookform/resolvers`, and `zod` are installed in `apps/web/package.json`, but `0` files use `useForm`/`zodResolver`. Forms use manual `useState` checks (e.g., `apps/web/src/app/(auth)/login/page.tsx`). |
+| **Security & Storage** | Token & tenant storage | **Partial / Weak** | JWT (`mrm_token`) and `mrm_org_id` stored in `localStorage` (`apps/web/src/lib/auth-api.ts:48-52`, `apps/web/src/lib/api.ts:12-19`), exposed to XSS; no `HttpOnly` cookies. |
+| **Security & Storage** | Route protection / middleware | **Partial** | No `middleware.ts` (`apps/web/src/middleware.ts` missing). `apps/web/src/app/(dashboard)/layout.tsx` redirects to `/login` client-side only; `api-client.ts` omits the auth interceptor used in `api.ts`. |
+| **Security & Storage** | XSS in HTML previews | **Missing (Vulnerable)** | `dangerouslySetInnerHTML` used without sanitization (`DOMPurify` absent) in `apps/web/src/components/email/email-studio-workspace.tsx:448` and `apps/web/src/components/email/templates-manager.tsx:472`. |
+| **Accessibility & Privacy UX** | ARIA attributes, image `alt`, labels | **Partial** | `19` `<Label htmlFor=...>` matches exist, but `0` `aria-*` attributes and `0` `alt=` attributes across `apps/web/src`. |
+| **Accessibility & Privacy UX** | Cookie consent / Privacy Policy / Terms links | **Missing** | `0` matches for cookie banner, privacy policy, or terms of service in `apps/web/src`. |
+| **Performance & Release Hygiene** | `next/image`, dynamic imports, SEO metadata, `console.log` | **Partial** | `0` `next/image` or `next/dynamic` usages; root `apps/web/src/app/layout.tsx:15` still has `"Create Next App"` metadata; `8` `console.log`/`console.error` calls remain; `robots.txt`/`sitemap.xml` missing. |
 
-### 7B. Backend (`apps/api`) & Worker (`apps/worker`)
+### Backend (`apps/api` & `apps/worker`)
 
-| Checklist Category | Status | Evidence (Files & Lines) | Key Findings & Gaps |
-|---|---|---|---|
-| **Authentication and sessions** | **Partial** | `apps/api/src/modules/auth/{auth.service.ts:18-180,auth.controller.ts:28-62,dto/auth.dto.ts:11-13}`, `apps/api/src/common/guards/jwt-auth.guard.ts:31-141`, `apps/api/src/common/utils/{cookie.util.ts:6-28,password.util.ts:3-16}`, `apps/api/src/common/security/core-security.ts:43-61` | **Good:** HS256 JWT + issuer/audience check + live DB membership check; `scryptSync` + `timingSafeEqual`; HttpOnly/Secure/SameSite cookie; fail-closed `JWT_SECRET` (`>=32` chars); `/api/auth` rate limit (20/15m). **Gaps:** No refresh tokens or revocation (hardcoded 7-day JWT ignores `JWT_EXPIRATION`); `accessToken` also returned in JSON body; no password reset/email verification/MFA; `@MinLength(6)` with no `@MaxLength` (`scryptSync` DoS); uncaught `URIError` in `jwt-auth.guard.ts:40` on malformed cookie (`%`); in-memory rate limiter. |
-| **Authorization and BOLA/IDOR** | **Partial** | `apps/api/src/app.module.ts:91-98`, `apps/api/src/modules/usage/usage.service.ts:111-116,188-196`, `apps/api/src/modules/suppressions/suppressions.controller.ts:70-106`, `apps/api/src/modules/campaigns/campaigns.service.ts:65-67`, `apps/api/src/modules/smtp-accounts/smtp-accounts.service.ts:106-119` | **Good:** Global `JwtAuthGuard` + `RolesGuard` + `@Roles(...)` on mutations. **CRITICAL Gaps:** (1) `UsageService.getAnalytics` omits `organizationId` on `emailEvent`, `websiteAudit`, `aiAnalysis` -> **cross-tenant data leak**; (2) Legacy `@Public() GET /api/suppressions/unsubscribe?email=&orgId=` allows **unauthenticated cross-tenant suppression & campaign cancellation**; (3) `GET /api/campaigns/:id` & `DELETE /api/smtp-accounts/:id` leak `passwordEncrypted`/`credentialsEncrypted`; (4) 5 services fall back to `organization.findFirst()`; (5) `VIEWER` can read SMTP accounts & trigger exports. |
-| **Injection and validation** | **Partial** | `apps/api/src/main.ts:18`, `apps/api/src/modules/leads/services/xlsx-export.service.ts:34-41`, `apps/api/src/modules/leads/dto/import-lead.dto.ts:1-40`, `apps/api/src/modules/email-drafts/email-drafts.service.ts:213-224`, `apps/worker/app/core/security.py:21-78`, `apps/api/src/adapters/llmPlanner.adapter.ts:59-71` | **Good:** Zero `$queryRawUnsafe`; global `ValidationPipe` (`whitelist: true`) + Zod pipes; XLSX formula neutralization; worker SSRF IP/DNS checks + redirect cap; strict 6-tool agent allowlist. **Gaps:** Missing `forbidNonWhitelisted`; unvalidated nested `ImportLeadRowDataDto`; CSV formula neutralization misses leading whitespace (`leads.service.ts:708`); **SMTP host SSRF** + `tls: { rejectUnauthorized: false }` (`email-drafts.service.ts:222`); worker DNS-rebinding TOCTOU & no port restriction; unsanitized scraped content interpolated into worker Gemini prompts. |
-| **Database and tenant security** | **Partial** | `apps/api/src/prisma/tenant-prisma.ts:12-71`, `packages/database/prisma/migrations/20261203*_migration.sql`, `apps/api/src/modules/{ai-analysis,contacts,dashboard,email-drafts,email-templates,leads,saved-views,service-offerings,usage,website-audit}/*.service.ts` | **Good:** Transaction-local `set_config(..., true)` PgBouncer-compatible RLS helper and `FORCE ROW LEVEL SECURITY` on 28 tables. **CRITICAL Gaps:** **97 direct `this.prisma.*` calls across 10 services bypass `withWorkspace`** (breaks under non-`BYPASSRLS` role; silently unprotected under owner role); no baseline migration; no `mrm_app_user` role created in SQL; 3 join/child tables lack RLS (`lead_activities`, `lead_sources`, `lead_tag_assignments`). |
-| **Uploads and webhooks** | **Partial** | `apps/api/src/modules/leads/leads.controller.ts:149-160`, `apps/api/src/modules/webhooks/webhooks.service.ts:15-202`, `apps/api/src/common/utils/worker-client.util.ts:9-17`, `apps/worker/app/core/security.py:11-18` | **Good:** 5 MB CSV Multer cap; SNS Zod validation, `SigningCertURL` host check, RSA verification, `WebhookEvent` dedup; `hmac.compare_digest` on `X-Worker-Secret`. **CRITICAL Gap:** **SNS webhook never validates `TopicArn` allowlist** (any AWS account can auto-confirm a subscription and inject signed fake Bounce/Complaint events). Also: SNS cert fetch lacks `maxRedirects: 0`, X.509 expiry check, and bounded cache; CSV upload checks file extension only (no MIME/magic-byte/row-count cap); `200kb` JSON body limit truncates larger CSV commits. |
-| **CORS and production configuration** | **Partial** | `apps/api/src/common/security/core-security.ts:6-62`, `apps/api/src/common/utils/cookie.util.ts:34-51`, `apps/api/src/config/env.ts:13-64`, `render.yaml`, `infrastructure/docker/*.Dockerfile` | **Good:** Explicit CORS allowlist with `credentials: true`; `helmet` + HSTS + `trust proxy`; Swagger disabled in prod; Redis offline resilience on startup; graceful shutdown hooks. **Gaps:** All 3 Dockerfiles run as `root` (`web.Dockerfile:7` build command is broken); `env.ts` leaves `DATABASE_URL`, `JWT_SECRET`, `ENCRYPTION_KEY`, `CORS_ORIGINS`, `API_PUBLIC_URL` optional even in production; `assertAllowedOrigin` permits missing `Origin`; `render.yaml` sets unused `SES_FROM_EMAIL` and omits `API_PUBLIC_URL`; `SesProvider` silently simulates sends if AWS keys are absent; ephemeral disk export storage. |
-| **Logging, privacy and email compliance** | **Partial** | `apps/api/src/common/filters/http-exception.filter.ts:27-47`, `apps/api/src/modules/audit-logs/audit-logs.service.ts:5-45`, `apps/api/src/modules/campaigns/campaigns.service.ts:264-533`, `apps/api/src/modules/leads/services/deliverability-guard.service.ts:88-114`, `apps/api/src/workers/v11.workers.ts:282` | **Good:** 5xx stack traces suppressed; `AuditLogsService` strips sensitive keys; RFC 8058 `List-Unsubscribe` + `List-Unsubscribe-Post` + SHA-256 tokens; no raw HTML stored in DB. **Gaps:** `http-exception.filter.ts:40,45` logs/returns full `request.url` (leaking `?token=` / `?email=` query params); raw export download token saved in `agent_runs.executionSummary`; `sendCampaign` skips `PAUSED` check & `DeliverabilityGuardService` (`INVALID`/`RISKY` emails not blocked); `sendTestEmail` skips suppression check; zero data-retention/purge cron jobs or GDPR erasure endpoints. |
-| **Security testing** | **Partial** | `apps/api/test/security.spec.ts`, `apps/api/test/security-primitives.test.ts`, `apps/worker/tests/test_worker_security.py`, `apps/api/vitest.config.ts:7`, `apps/api/scripts/eval/*` | **Good:** Unit coverage of AES-GCM tampering, scrypt, HTML escaping, mocked tenant isolation, CORS/headers/rate-limit, and worker SSRF/auth. **Gaps:** `security-primitives.test.ts` excluded from `npm test`; zero real-PostgreSQL RLS tests; zero RBAC tests; `security.spec.ts:275` mocks out `verifySnsSignature`; zero tests for `TopicArn`, `assertAllowedOrigin`, legacy unsubscribe abuse, SMTP SSRF, export token security, or worker `/jobs/audit` redirect SSRF. |
-
----
-
-## 8. Feature Gap Comparison vs. Planned Parts
-
-| # | Planned Part | Backend & Worker Status | Frontend (`apps/web`) Status | Overall Fit & Specific Gaps |
-|---|---|---|---|---|
-| **1** | **Auth & Roles** | **Partial:** `POST /api/auth/{register,login,logout}`, `GET /api/auth/me`, global `JwtAuthGuard` & `RolesGuard`. `OrganizationsController` & `UsersController` are empty stubs. | **Partial:** `/login` & `/register` exist; `/forgot-password` is a fake `setTimeout` stub; `/settings/{organization,profile}` are 8-line stubs. | **No logout button** in `AppShell`, no `middleware.ts`, `sessionExpired` unused, zero role-aware UI or team invite/role management, no password reset/refresh tokens. |
-| **2** | **Lead Import & Templates** | **Partial:** CSV preview/commit (`POST /api/leads/import/{preview,commit}`), JSON export templates (`GET/POST /api/templates`), email templates CRUD. `ImportsModule` is empty. | **Partial:** `/imports` & `/leads/import` duplicate `ScrapeJobsPanel` + `ImportCsvDialog` (hidden from sidebar); `/templates` has `TemplateMapperStudio` (broken theme); `TemplatesManager` (email) is dead code. | **No `.xlsx` lead row import** on backend or frontend; no template edit/delete; `ImportLeadRowDataDto` unvalidated; `commitCsvImport` bypasses RLS and hits `200kb` body cap. |
-| **3** | **Area Search** | **Partial:** `placesSearch.adapter.ts` calls Google Places Text Search v1 with compass sub-areas, only inside `v11.workers.ts` (`search_places`). `ScraperModule` is empty. | **Missing:** No dedicated Area/Places Search page or form; only reachable via free-text prompts in `/agent`. | No standalone Places search REST endpoint or UI builder, no `nextPageToken` pagination, no coordinate grid tiling. |
-| **4** | **Website Classification** | **Missing:** Only binary `website == null` filter (`noWebsiteOnly`) and basic HTML flags in `auditor.py`. | **Partial / Buggy:** `"No Website"` badge/tab in `LeadsWorkspace` & `(dashboard)/page.tsx`. | **Bug:** `(dashboard)/page.tsx:109` checks `!l.websiteUrl` instead of `!l.website`, misclassifying 100% of leads as No-Website. No multi-state classifier (`SOCIAL_ONLY`, `BROKEN`, `OUTDATED`, `MODERN`). |
-| **5** | **Enrichment** | **Stubbed / Partial:** `POST /api/scrape-jobs` scrapes single URL + triggers AI analysis. Agent `enrich_leads` (`v11.workers.ts:209-218`) is a count-only stub. | **Minimal:** Only an `enqueueEnrichment` checkbox in `ScrapeJobsPanel` and read-only `fieldSources` in `LeadsWorkspace` drawer. | No contact/about subpage crawler to find missing emails/phones/socials; no manual/bulk Enrich trigger in `/leads`; Playwright installed in Docker but unused. |
-| **6** | **Email Validation** | **Partial:** 4-state `EmailAnalyzerService` (syntax + DNS MX/A + disposable/role/typo) exposed at `POST /api/leads/validate-emails` & agent `validate_emails`. | **Partial:** `EmailStatusBadge` + client-side 4-state filter tabs in `LeadsWorkspace`. | **Zero frontend calls to `POST /api/leads/validate-emails`**; no one-click typo-suggestion accept; `DeliverabilityGuardService` is **never called by `CampaignsService.sendCampaign`**. |
-| **7** | **Excel Export** | **Wired:** `POST /api/exports`, `GET /api/exports`, signed token `GET /api/exports/:id/download`, formula-safe 3-sheet `XlsxExportService`, BullMQ `mrm-v11-exports`. | **Partial / Broken Flow:** `TemplateMapperStudio` triggers `POST /api/exports` and immediately renders Download link without polling -> **404 race condition** while job is `QUEUED`. | Ephemeral local disk storage on Render; no export history UI (`GET /api/exports` never called by frontend); no `GET /api/exports/:id`; no file TTL cleanup. |
-| **8** | **AI Audit** | **Partial:** Sync `POST /api/website-audit/lead/:id` -> `auditor.py`, `POST /api/ai-analysis/lead/:id` -> `business_analyzer.py` (hardcoded `gemini-2.0-flash`). | **Partial / Buggy:** `/analysis` (`AnalysisHubView`), `AiIntelligencePanel`, and `LeadsWorkspace` drawer; `/analysis/[id]` is a stub. | `WebsiteAuditService` & `AiAnalysisService` bypass RLS; v1.1 `WebsiteAudit` columns never populated; `/leads` drawer audit section always empty (relation not fetched); `/analysis` `"View Report"` button re-triggers billable `forceFresh=true` audit! |
-| **9** | **Draft Emails** | **Split / Broken:** 3 disconnected models (`EmailDraft` unused, v1.1 `Draft` written with static text by agent with no controller, `EmailLog` used by `/api/email-drafts`). | **Broken in `/campaigns`, Partial in `/email-studio`:** `CampaignsWorkspace` calls 404 `GET/POST /api/drafts`; `/email-studio` (hidden from sidebar) hits `/api/email-drafts`. | Agent-generated drafts cannot be viewed or approved in any UI; `email-drafts.service.ts:158` `regenerateWithAi` sends `snake_case` to `camelCase` worker schema -> 422 error. |
-| **10** | **Campaigns & SES Sending** | **Partial:** `CampaignsController` (`GET/POST`, `generate-drafts`, `POST :id/send`) + `SesProvider` + `SmtpAccountsController`. `SendingAccountsModule`, `CampaignRecipientsModule`, `EmailDeliveryModule` are empty stubs. | **Broken:** `CampaignsWorkspace` calls 404 `POST /api/campaigns/:id/{start,pause}`, checks nonexistent `ACTIVE` status & `sentCount`/`hardBounceCount` fields; `/campaigns/new`, `/campaigns/[id]`, `/sending-accounts` are 8-line stubs. | No campaign creation or SMTP/SES setup UI; synchronous HTTP send loop (no BullMQ throttling); `EmailMessage` never created (missing `sendingAccountId`); `AWS_SES_FROM_EMAIL` vs `SES_FROM_EMAIL` mismatch; silent mock sends in prod. |
-| **11** | **SNS Webhooks** | **Partial:** `POST /api/webhooks/ses` verifies RSA sig, deduplicates `WebhookEvent`, upserts `Suppression`, runs auto-pause check. `EmailEventsModule` is empty. | **Missing:** No webhook status/config or delivery event log UI. `/settings` suppression list fails to parse `{ entries }` response. | **Missing `TopicArn` allowlist**; message correlation broken because `EmailMessage` isn't created on send; `EmailLog` not updated on bounce/complaint; soft vs hard bounce not distinguished. |
-| **12** | **Unsubscribe** | **Wired (with critical legacy flaw):** RFC 8058 `GET/POST /api/public/unsubscribe?token=...` + `List-Unsubscribe` headers + `SuppressionsController`. | **Partial:** `/unsubscribe` calls `POST /api/public/unsubscribe` on load; `/suppressions` (`SuppressionsManager`, hidden from sidebar) works; `/settings` suppression UI is broken. | **CRITICAL:** Unauthenticated legacy `GET /api/suppressions/unsubscribe?email=&orgId=` allows cross-tenant tampering; outbound links point to API HTML page (and default to `localhost:3001` without `API_PUBLIC_URL`); `/unsubscribe` auto-submits on prefetch. |
-| **13** | **Dashboards** | **Partial (Insecure):** `GET /api/dashboard/overview`, `GET /api/dashboard/search`, `GET /api/usage/analytics`, `GET /api/audit-logs`. | **Conflicting / Buggy:** `app/page.tsx` conflicts with `(dashboard)/page.tsx` (hardcoded mock 14-day SVG chart, 20-lead cap, broken `websiteUrl` check); `/dashboard` has broken dark-on-light contrast; `/analytics` & `/pipeline` omitted from sidebar. | **CRITICAL cross-tenant leak** in `GET /api/usage/analytics`; `DashboardService` & `UsageService` bypass RLS; `GET /api/dashboard/overview` is never called by any UI page. |
-| **14** | **Prompt Agent** | **Partial:** `GET/POST /api/agent/*`, `GeminiPlannerAdapter` + rule fallback, human approval gate, BullMQ `mrm-v11-agent-runs`. | **Partial (Unreadable Theme):** `/agent` (`PromptAgentWorkspace`) wired to all 5 endpoints cleanly, but renders dark text/undefined `.glass-card`/`.btn-lime` on light `#F8F7FC`. | 3 of 6 tools stubbed (`read_excel`, `enrich_leads`, `draft_emails`); rule fallback sets `location: null`; no clarification reply flow; raw export token stored in `executionSummary`. |
-| **15** | **Public Website** | **Missing:** Only operational `@Public()` health/auth/webhook/unsubscribe routes. | **Minimal / Missing:** Only dark-themed `/privacy`, `/terms`, `/unsubscribe`; no landing page, pricing, contact, or public `/services` (current `/services` is an authenticated dashboard route). | Root `/` redirects straight into dashboard instead of serving a public landing page; legal pages link to missing `/settings#data-deletion` and broken Cookie Settings button. |
+| Category | Item | Status | Evidence |
+| :--- | :--- | :--- | :--- |
+| **Authentication & Sessions** | Password hashing | **Present** | `scryptSync` with 16-byte random salt, `timingSafeEqual`, and dummy hash check for non-existent users (`apps/api/src/common/utils/password.util.ts`, `apps/api/src/modules/auth/auth.service.ts:91-93`). |
+| **Authentication & Sessions** | JWT signing & secret enforcement | **Partial** | `jsonwebtoken` (`7d` expiry), but `JWT_SECRET` falls back to a hardcoded string (`apps/api/src/common/guards/jwt-auth.guard.ts:15`, `apps/api/src/modules/auth/auth.service.ts:9`). No refresh tokens, revocation, or `forgot-password` backend endpoint. |
+| **Authentication & Sessions** | Endpoint authentication coverage | **Missing** | `JwtAuthGuard` is only applied to `auth/me`, `saved-views`, `service-offerings`, and `usage/analytics`. All other controllers (`leads`, `campaigns`, `smtp-accounts`, `contacts`, `email-drafts`, `email-templates`, `suppressions`, `dashboard`, `ai-analysis`, `website-audit`) are unauthenticated. |
+| **Authentication & Sessions** | Worker authentication | **Missing** | `apps/worker/app/main.py` exposes `/ai/generate-email`, `/jobs/audit`, `/jobs/analyze` with zero auth/shared-secret verification. |
+| **Authorization & BOLA/IDOR** | RBAC (`UserRole`) enforcement | **Missing** | `UserRole` (`OWNER`, `ADMIN`, `MEMBER`, `VIEWER`) exists in schema and is returned in `/auth/me`, but no `@Roles()` decorator or `RolesGuard` exists. |
+| **Authorization & BOLA/IDOR** | Tenant isolation (`organizationId`) | **Missing (Vulnerable)** | Controllers trust client-supplied `@Headers('x-organization-id')` without membership verification; `TenantGuard` (`apps/api/src/common/guards/tenant.guard.ts`) and `@CurrentOrg` (`tenant.decorator.ts`) prioritize the header over `req.user.organizationId`; services fall back to `prisma.organization.findFirst()` via `resolveOrgId` / `getOrCreateDefaultOrgId`. |
+| **Authorization & BOLA/IDOR** | IDOR on single-record queries | **Missing (Vulnerable)** | Several lookups/updates query by `id` alone without `organizationId`: `campaigns.service.ts:185` (`updateDraft`), `leads.service.ts:507` (`toggleActivityComplete`), `website-audit.service.ts:13` (`auditLead`), `ai-analysis.service.ts:84` (`analyzeLead`), `email-drafts.service.ts:228` (`sendTestEmail`). |
+| **Injection & Validation** | Request DTO validation | **Present** | Global `ValidationPipe({ whitelist: true, transform: true })` in `apps/api/src/main.ts:9` with `class-validator` DTOs. |
+| **Injection & Validation** | SQL / HTML / CSV / SSRF injection | **Partial (Vulnerable)** | Prisma parameterizes SQL, **but**: (1) Reflected XSS in `suppressions.controller.ts:51-85` (`email` query param interpolated into HTML); (2) Unescaped lead fields in `renderEmailTemplate` (`email-renderer.util.ts:284-317`); (3) CSV formula injection in `leads.service.ts:647` (`exportCsv`); (4) SSRF in `apps/worker/app/services/website/auditor.py:12` (`follow_redirects=True, verify=False`) and `smtp-accounts.service.ts:108` (`testConnection`). |
+| **Database & Tenant Security** | Credential encryption at rest | **Partial** | SMTP passwords use AES-256-GCM (`apps/api/src/common/utils/crypto.util.ts`), but `ENCRYPTION_KEY` falls back to a hardcoded string and uses a static salt (`'mrm-salt'`). |
+| **Uploads & Webhooks** | CSV upload restrictions | **Present** | `5MB` file size limit and `.csv` extension filter in `apps/api/src/modules/leads/leads.controller.ts:116-124`. |
+| **Uploads & Webhooks** | SNS / Email webhooks | **Missing** | No SNS webhook controller/signature verification exists. |
+| **CORS & Production Config** | CORS policy | **Missing (Vulnerable)** | `apps/api/src/main.ts:19-27` returns `callback(null, true)` in **both** `if` and `else` branches with `credentials: true`; `allowedHeaders` also omits `x-organization-id`. |
+| **CORS & Production Config** | Security headers, rate limiting, TLS | **Missing** | No `helmet`, no `@nestjs/throttler` / rate limiting, and `email-drafts.service.ts:220` sets `tls: { rejectUnauthorized: false }`. |
+| **Logging** | Structured logging & error exposure | **Partial** | Nest `Logger` used in `22` places, but `AllExceptionsFilter` (`apps/api/src/common/filters/http-exception.filter.ts`) logs raw exception JSON and returns `exception.getResponse()`; `smtp-accounts.service.ts:122` leaks `err.message`. `AuditLog` table is never written to. |
+| **Privacy & Email Compliance** | Suppression list & unsubscribe | **Partial** | Suppression blocklist check works in `campaigns.service.ts:242`, **but** outbound emails lack an unsubscribe link and `List-Unsubscribe` header; public `GET /suppressions/unsubscribe` takes raw `email` + `orgId` without verifying `UnsubscribeToken` (allowing unauthorized unsubscribes). |
+| **Security Testing** | Automated security / auth tests | **Missing** | No auth, tenant-isolation, or security tests exist. |
 
 ---
 
-## 9. Summary: Urgent Problems, Safe-to-Keep Assets & Questions
+## 8. Planned Features vs Current Implementation
+
+| Planned Part | Status | What Exists | Gaps / Missing |
+| :--- | :--- | :--- | :--- |
+| **Auth and roles** | **Partial** | `register`, `login`, `me` with JWT (`apps/api/src/modules/auth/`), `UserRole` enum, login/register UI pages. | No global `JwtAuthGuard`, no RBAC guards (`OWNER`/`ADMIN`/`MEMBER`/`VIEWER`), no forgot/reset password backend or UI logic (`/forgot-password` is a stub), no refresh tokens. |
+| **Lead import & templates** | **Partial** | CSV upload preview/commit with duplicate detection (`leads.controller.ts`, `csv-parser.util.ts`, `import-csv-dialog.tsx`); `EmailTemplate` CRUD & starter seeding (`email-templates/`). | `/imports` page & `imports` module are stubs; no Excel (`.xlsx`) import; no downloadable CSV import template verified. |
+| **Area search** | **Missing** | `ScrapeJob` Prisma model, empty `scraper` module (`apps/api/src/modules/scraper/`), `apps/worker/app/scrapers/__init__.py`. | No Google Maps / Places / directory search or scraping logic anywhere. |
+| **Website classification** | **Missing** | Basic keyword checks (`has_booking`, `has_ecommerce`) in `auditor.py`. | No website classification model/pipeline or category tagging. |
+| **Enrichment** | **Missing** | `LeadContact` CRUD (`contacts/`), `LeadSource` model. | No automated enrichment (email/phone/social discovery from websites). |
+| **Email validation** | **Missing** | `VerificationStatus` enum (`UNKNOWN`, `VALID`, `INVALID`, `RISKY`) on `Lead` model. | No syntax/MX/SMTP validation service; field is never updated. |
+| **Excel export** | **Partial** | CSV export endpoint (`GET /leads/export`) in `leads.controller.ts` & `leads.service.ts`. | Outputs `.csv` only (no `.xlsx` / Excel formatting); `escapeCsv` lacks formula-injection protection. |
+| **AI audit** | **Present (Sync)** | `WebsiteAudit` (`auditor.py` via `httpx` + BeautifulSoup) + `AiAnalysis` (`business_analyzer.py` via `gemini-2.0-flash` with fallback), plus `AnalysisHubView` & `AiIntelligencePanel` UI. | Runs synchronously over HTTP instead of Playwright/Redis Streams; `GeminiProvider` in API is a hardcoded stub; no auth on worker. |
+| **Draft emails** | **Present** | `EmailDraft` CRUD, approve/reject/regenerate, test send (`email-drafts/`), `EmailStudioWorkspace` UI, and `email_generator.py` in worker. | Campaign `generateDrafts` calls worker sequentially per lead; fallback copy silently counts as generated. |
+| **Campaigns & SES sending** | **Partial** | `Campaign` CRUD, SMTP sending via `nodemailer`, open pixel tracking (`campaigns.service.ts`), `SesProvider` (`ses.provider.ts`) with `GetSendQuotaCommand` & `SendEmailCommand`. | `SesProvider` is **not wired** into `CampaignsService` (only used by `UsageService` for quota check); sending is synchronous in HTTP request (no BullMQ/Redis queue); `usedToday` never resets daily; `sending-accounts` module & `/sending-accounts` page are stubs. |
+| **SNS webhooks** | **Missing** | `EmailMessage` and `EmailEvent` Prisma models, empty `email-events` module. | No SNS HTTP endpoint, no SNS signature verification, no bounce/complaint ingestion. |
+| **Unsubscribe** | **Partial** | `SuppressionsModule` CRUD + bulk import + `GET /suppressions/unsubscribe`, `UnsubscribeToken` Prisma model, `SuppressionsManager` UI. | Outbound emails do not include unsubscribe links or `List-Unsubscribe` headers; public endpoint does not use `UnsubscribeToken` and has reflected XSS. |
+| **Dashboards** | **Present** | `DashboardService` overview + `Cmd+K` global search (`dashboard/`), `UsageService` analytics (`usage/`), `dashboard/page.tsx`, `AnalyticsDashboard`, `SavedViews`, `ServiceOfferings`. | `UsageRecord` table is unused; `dashboard/page.tsx` and other pages still have `console.log`s. |
+| **Prompt agent** | **Missing** | `customPromptGuide` text field on campaign/email generation (`email_generator.py`). | No conversational or autonomous prompt agent. |
+| **Public website** | **Missing** | `apps/web/src/app/page.tsx` immediately redirects to `/dashboard`. | No public landing page, pricing, privacy policy, or terms pages. |
+
+---
+
+## 9. Summary & Next Steps
 
 ### (a) Five Most Urgent Problems
 
-1. **Cross-Tenant Data Leaks & Broken RLS Enforcement (`apps/api` + `packages/database`)**
-   - `UsageService.getAnalytics` (`apps/api/src/modules/usage/usage.service.ts:111-116,188-196`) queries `emailEvent`, `websiteAudit`, and `aiAnalysis` with **no `organizationId` filter**, leaking cross-tenant metrics to any logged-in user.
-   - Legacy `@Public() GET /api/suppressions/unsubscribe?email=&orgId=` (`apps/api/src/modules/suppressions/suppressions.controller.ts:70-106`) allows unauthenticated cross-tenant suppression and campaign cancellation.
-   - **97 direct `this.prisma.*` calls across 10 services** bypass `withWorkspace()`, `CampaignsService.findOne` & `SmtpAccountsService.remove` return `passwordEncrypted`/`credentialsEncrypted`, and **there is no baseline Prisma migration** (so `prisma migrate deploy` fails on a fresh Neon database).
-2. **Broken Frontend Theme Contrast, Conflicting Root Routes & 404 API Mismatches (`apps/web`)**
-   - Replacing `globals.css` with Light Indigo removed `.glass-card`, `.btn-lime`, and shadcn CSS tokens while leaving nearly every page except `AppShell.tsx` and `(dashboard)/page.tsx` with white text / dark classes—rendering `/dashboard`, `/leads`, `/campaigns`, `/settings`, `/agent`, `/templates`, `/login`, and `/register` visually broken or unreadable.
-   - `app/page.tsx` collides with `(dashboard)/page.tsx` on `/`, there is no `middleware.ts` or logout button, `<Toaster />` is only mounted on `/pipeline`, and active screens call nonexistent endpoints (`GET/POST /api/drafts`, `POST /api/campaigns/:id/start|pause`) or wrong fields (`lead.websiteUrl`, `data.suppressions`).
-3. **SNS Webhook Spoofing & Disconnected Email Compliance/Sending Pipeline (`apps/api`)**
-   - `WebhooksService` (`apps/api/src/modules/webhooks/webhooks.service.ts:47-165`) does not validate `TopicArn` against an allowlist, allowing any AWS account to auto-confirm a subscription and inject signed fake Bounce/Complaint events.
-   - `CampaignsService.sendCampaign` skips `DeliverabilityGuardService` (`INVALID`/`RISKY` emails are not blocked), skips `PAUSED` and draft-approval checks, never creates `EmailMessage` (breaking SNS webhook correlation), sends synchronously in an HTTP request, and reads `AWS_SES_FROM_EMAIL` while `.env.example` / `render.yaml` define `SES_FROM_EMAIL` (plus `API_PUBLIC_URL` is missing from `render.yaml`).
-4. **Disconnected Data Models & Stubbed Core Workflows Across Drafts, Agent & Exports**
-   - Three incompatible draft tables (`EmailDraft`, v1.1 `Draft`, `EmailLog`) leave Prompt Agent drafts invisible everywhere in the UI; `email-drafts.service.ts:158` sends `snake_case` to the worker's `camelCase` endpoint (422 error).
-   - 3 of 6 Prompt Agent tools (`read_excel`, `enrich_leads`, `draft_emails`) are stubs; `TemplateMapperStudio` never polls async XLSX exports before showing the download link (causing 404s); and `.xlsx` files are stored on ephemeral local disk.
-5. **Broken Monorepo Tooling, Missing CI, Root Dockerfiles & Excluded Security Tests**
-   - Zero CI/CD workflows (`.github/workflows` missing); `apps/api` `lint`/`format` scripts reference uninstalled `eslint`/`prettier`; `apps/api/vitest.config.ts` excludes `security-primitives.test.ts`; `packages/database`'s `db:generate` misses `--schema=prisma`; `apps/worker`'s `pyproject.toml` and `requirements.txt` drift; all 3 Dockerfiles run as `root`, and `web.Dockerfile:7` has a broken build command.
+1. **Missing Authentication on API & Worker:** Only 4 controllers/routes use `JwtAuthGuard`; `leads`, `campaigns`, `smtp-accounts`, `suppressions`, `contacts`, `email-drafts`, `email-templates`, `dashboard`, `ai-analysis`, `website-audit`, and the entire Python worker (`apps/worker/app/main.py`) are publicly accessible without auth.
+2. **Broken Multi-Tenant Isolation (IDOR / BOLA):** Controllers accept client-controlled `x-organization-id` headers without membership checks, fall back to `prisma.organization.findFirst()` when omitted, and perform several single-record lookups/updates by `id` alone without `organizationId`.
+3. **Hardcoded Fallback Secrets:** `JWT_SECRET` (`jwt-auth.guard.ts`, `auth.service.ts`) and `ENCRYPTION_KEY` (`crypto.util.ts`) fall back to hardcoded strings in source code, allowing token forgery or SMTP password decryption if unset in production.
+4. **Injection & SSRF Vulnerabilities:** Reflected XSS on `GET /api/suppressions/unsubscribe`, unsanitized `dangerouslySetInnerHTML` in the web email studio/template previews, unescaped lead data in `renderEmailTemplate`, CSV formula injection in `exportCsv`, and unrestricted SSRF in `apps/worker/app/services/website/auditor.py` (`follow_redirects=True, verify=False`).
+5. **Broken CORS & Unfinished Email Compliance/Delivery:** `apps/api/src/main.ts` allows all origins with `credentials: true` while omitting `x-organization-id` from `allowedHeaders`; outbound campaign emails lack unsubscribe links/`List-Unsubscribe` headers, run synchronously inside HTTP requests, and `SesProvider` is not wired into campaign sending.
 
 ### (b) What Is Safe to Keep
 
-| Area | Solid Assets Worth Preserving |
-|---|---|
-| **Auth & Crypto Primitives** | `apps/api/src/common/utils/crypto.util.ts` (AES-256-GCM with auth tag), `password.util.ts` (`scryptSync` + `timingSafeEqual`), `cookie.util.ts` (HttpOnly/SameSite cookie options), `JwtAuthGuard` live DB membership verification, `AuditLogsService` sensitive-key redaction. |
-| **RLS Architecture Foundation** | `apps/api/src/prisma/tenant-prisma.ts` (`withWorkspace`, `withUser`, narrow token/message-id helpers using PgBouncer-safe `set_config(..., true)`) and the `FORCE ROW LEVEL SECURITY` pattern in the two SQL migrations (once a baseline migration + role setup + full service adoption are added). |
-| **v1.1 Domain Engines** | `XlsxExportService` (formula-injection-safe 3-sheet ExcelJS builder), `EmailAnalyzerService` (4-state syntax/MX/disposable/role/typo engine), `DeliverabilityGuardService` (50-sample bounce/complaint threshold logic), `PromptAgentService` + `GeminiPlannerAdapter` (strict 6-tool Zod allowlist + direct-send block + human approval state machine), `placesSearch.adapter.ts` (area-splitting Google Places adapter). |
-| **Worker SSRF & Internal Auth Core** | `apps/worker/app/core/security.py` (`hmac.compare_digest` + `assert_safe_public_url`) and `apps/worker/app/services/website/auditor.py` (manual redirect loop with per-hop revalidation, 2 MB cap, 10s timeout, cleaned summaries with no raw HTML persisted). |
-| **RFC 8058 Unsubscribe & Core Security Middleware** | `PublicUnsubscribeController` + SHA-256 hashed `UnsubscribeToken` + `List-Unsubscribe` raw SES MIME headers in `SesProvider`; `applyCoreSecurity` (`helmet`, HSTS, CORS allowlist, `express-rate-limit`), and the Light Indigo `AppShell` + `globals.css` tokens (as the single target UI design system). |
+- **Multi-file Prisma Schema (`packages/database/prisma/`):** Well-structured domain models (`Lead`, `Membership`, `Campaign`, `Suppression`, `UnsubscribeToken`, `ServiceOffering`, `SavedView`, `AiAnalysis`, `WebsiteAudit`) with proper indexes and `organizationId` columns.
+- **Password & Crypto Primitives:** `apps/api/src/common/utils/password.util.ts` (`scryptSync` + random salt + `timingSafeEqual` + dummy check) and AES-256-GCM structure in `crypto.util.ts` (once hardcoded fallback key is removed).
+- **Global Input Validation & Upload Guards:** `ValidationPipe({ whitelist: true, transform: true })` in `main.ts`, `class-validator` DTOs, and the 5MB/`.csv` multer filter in `leads.controller.ts`.
+- **Worker Gemini AI & Website Audit Modules:** `apps/worker/app/ai/business_analyzer.py`, `email_generator.py`, and `auditor.py` (once SSRF IP blocking and worker shared-secret auth are added).
+- **Core CRM & Studio UI Components:** `LeadsManager`, `ImportCsvDialog`, `LeadDetailSheet`, `LeadContactsPanel`, `AnalysisHubView`, `AnalyticsDashboard`, `TemplatesManager`, `SuppressionsManager`, `CommandMenu`, and `ServiceOfferingsManager` (with `DOMPurify` added for HTML previews).
 
 ### (c) Questions for You
 
-1. **Single Target UI Theme & Route Map:** Should we standardize the entire `apps/web` frontend on the **Light Indigo** design system (`#F8F7FC` / `#3525CD`) and consolidate `/` vs `/dashboard`, `/leads` (`LeadsWorkspace` vs the richer 1,179-line `LeadsManager`), and the 8 empty stub routes—or do you want a **public marketing landing page** at `/` with the authenticated app under `/dashboard`?
-2. **Unified Email Sending & Draft Model:** Do you want to standardize on **Amazon SES only** (deprecating custom user SMTP accounts and eliminating SMTP SSRF risk) or keep both SMTP and SES? And should we unify all drafts onto a single model (either `EmailLog` or v1.1 `Draft`) so Prompt Agent drafts, `/email-studio`, and `/campaigns` share one pipeline?
-3. **Database Migration Strategy (Neon):** Is your Neon PostgreSQL database already populated via `prisma db push`, or do you want a clean initial baseline migration generated so `prisma migrate deploy` works from scratch on any new branch/environment (including creating the least-privilege `mrm_app_user` role)?
-4. **Export File Storage in Production:** For asynchronous XLSX exports on Render (which has ephemeral container disks), do you prefer storing generated workbooks in **Cloudflare R2 / AWS S3** (presigned URLs), Neon/Postgres, or keeping local disk for demo/viva only?
-5. **Python Worker Local Setup & Scope:** Which Python version/virtual environment do you have installed on Windows (since `python`/`py` weren't on `PATH` during this audit), and do you actually need **Playwright/Chromium** in `apps/worker` (currently installed in `worker.Dockerfile` but unused), or should we drop Playwright to keep the worker lightweight with `httpx` + `BeautifulSoup`?
+1. **Tenant Switching:** Should a user ever belong to multiple organizations and switch via `x-organization-id` (requiring a `Membership` DB check), or should `organizationId` come strictly from the signed JWT?
+2. **Email Sending Architecture:** Do you want `CampaignsService` wired to `SesProvider` and BullMQ/Redis queues now, or keep SMTP + SES side-by-side with `SendingAccount`?
+3. **Database Migrations:** Are you ready to switch from `prisma db push` to tracked Prisma migrations (`prisma migrate dev`) before production?
+4. **Public Website & Area Search Scope:** Is the public marketing site going in `apps/web` (e.g., `(marketing)` route group) or a separate repo, and which provider (e.g., Google Places API vs Playwright scraping) do you intend for area search?

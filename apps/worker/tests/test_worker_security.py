@@ -2,15 +2,13 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 
-os.environ["ENVIRONMENT"] = "test"
-os.environ["WORKER_SHARED_SECRET"] = "test-worker-secret-1234567890-abcdef"
-os.environ["INTERNAL_WORKER_SECRET"] = "test-worker-secret-1234567890-abcdef"
+os.environ["INTERNAL_WORKER_SECRET"] = "test-worker-secret-1234567890"
 
 from app.main import app  # noqa: E402
 from app.core.security import assert_safe_public_url  # noqa: E402
 
 client = TestClient(app)
-HEADERS = {"X-Worker-Secret": "test-worker-secret-1234567890-abcdef"}
+HEADERS = {"X-Worker-Secret": "test-worker-secret-1234567890"}
 
 
 def test_worker_rejects_unauthenticated_calls():
