@@ -21,6 +21,20 @@ export class AppController {
   }
 
   @Public()
+  @Get('test-services')
+  getTestServices() {
+    return {
+      ok: true,
+      hasGeminiKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      hasSmtpUser: Boolean((process.env.SMTP_USER || process.env.MAIL_USER)?.trim()),
+      hasSmtpPass: Boolean(
+        (process.env.SMTP_PASS || process.env.SMTP_PASSWORD || process.env.MAIL_PASSWORD)?.trim(),
+      ),
+      hasAdminEmail: Boolean(process.env.ADMIN_EMAIL?.trim()),
+    };
+  }
+
+  @Public()
   @Get('health')
   async getHealth() {
     let db = 'not_configured';

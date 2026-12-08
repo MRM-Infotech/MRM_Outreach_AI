@@ -60,25 +60,39 @@ export async function callGeminiGenerateContent(
       generationConfig: {
         temperature: opts.temperature ?? 0.2,
         ...(opts.maxOutputTokens ? { maxOutputTokens: opts.maxOutputTokens } : {}),
+        ...(!opts.useGoogleSearch ? { responseMimeType: 'application/json' } : {}),
       },
     };
     if (opts.useGoogleSearch) {
       body.tools = [{ google_search: {} }];
     }
 
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 9000);
+    let res: Response;
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    } finally {
+      clearTimeout(timer);
+    }
 
     if (res.ok) {
       const payload = (await res.json().catch(() => null)) as any;
-      const text: string =
+      const rawText: string =
         payload?.candidates?.[0]?.content?.parts
           ?.map((p: any) => p.text ?? '')
           .join('\n')
           .trim() ?? '';
+      const text = rawText
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/```$/i, '')
+        .trim();
       return { ok: true, status: res.status, model, text };
     }
 
