@@ -8,7 +8,8 @@
         "includeFiles": [
           "dist/**",
           "node_modules/.prisma/**"
-        ]
+        ],
+        "maxDuration": 60
       }
     }
   ],

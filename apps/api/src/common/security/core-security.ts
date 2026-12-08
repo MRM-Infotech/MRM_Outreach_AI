@@ -15,8 +15,10 @@ export function applyCoreSecurity(app: NestExpressApplication): void {
   );
 
   // Explicit allowlist CORS (never wildcard with credentials)
-  const allowedOrigins = (process.env.CORS_ORIGINS ?? 'http://localhost:3000')
-    .split(',')
+  const allowedOrigins = [
+    ...(process.env.CORS_ORIGINS ?? 'http://localhost:3000').split(','),
+    process.env.FRONTEND_URL ?? '',
+  ]
     .map((o) => o.trim().replace(/\/$/, ''))
     .filter((o) => Boolean(o) && o !== '*');
 

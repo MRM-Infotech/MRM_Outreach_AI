@@ -37,38 +37,55 @@ export function extractCookieValue(
   return undefined;
 }
 
-export function getAuthCookieOptions(maxAgeMs = 7 * 24 * 60 * 60 * 1000): CookieOptions {
+function resolveCookieFlags(): { secure: boolean; sameSite: 'lax' | 'none' | 'strict' } {
   const isProd = process.env.NODE_ENV === 'production';
+  const secure =
+    process.env.AUTH_COOKIE_SECURE === 'true'
+      ? true
+      : process.env.AUTH_COOKIE_SECURE === 'false'
+        ? false
+        : isProd;
+  const rawSameSite = (process.env.AUTH_COOKIE_SAMESITE ?? '').toLowerCase();
+  const sameSite: 'lax' | 'none' | 'strict' =
+    rawSameSite === 'none' || rawSameSite === 'lax' || rawSameSite === 'strict'
+      ? rawSameSite
+      : isProd
+        ? 'none'
+        : 'lax';
+  return { secure, sameSite };
+}
+
+export function getAuthCookieOptions(maxAgeMs = 7 * 24 * 60 * 60 * 1000): CookieOptions {
+  const { secure, sameSite } = resolveCookieFlags();
 
   return {
     httpOnly: true,
-    secure: isProd,
-    // Cross-site requests require SameSite=None over HTTPS
-    sameSite: isProd ? 'none' : 'lax',
+    secure,
+    sameSite,
     path: '/',
     maxAge: maxAgeMs,
   };
 }
 
 export function getCsrfCookieOptions(maxAgeMs = 7 * 24 * 60 * 60 * 1000): CookieOptions {
-  const isProd = process.env.NODE_ENV === 'production';
+  const { secure, sameSite } = resolveCookieFlags();
 
   return {
     httpOnly: false,
-    secure: isProd,
-    sameSite: isProd ? 'none' : 'lax',
+    secure,
+    sameSite,
     path: '/',
     maxAge: maxAgeMs,
   };
 }
 
 export function getClearCookieOptions(): CookieOptions {
-  const isProd = process.env.NODE_ENV === 'production';
+  const { secure, sameSite } = resolveCookieFlags();
 
   return {
     httpOnly: true,
-    secure: isProd,
-    sameSite: isProd ? 'none' : 'lax',
+    secure,
+    sameSite,
     path: '/',
   };
 }
@@ -84,8 +101,10 @@ export function assertAllowedOrigin(req: Request, res: Response, next: NextFunct
   const origin = req.headers.origin;
   if (!origin) return next(); // Non-browser server-to-server or curl calls
 
-  const allowed = (process.env.CORS_ORIGINS ?? 'http://localhost:3000')
-    .split(',')
+  const allowed = [
+    ...(process.env.CORS_ORIGINS ?? 'http://localhost:3000').split(','),
+    process.env.FRONTEND_URL ?? '',
+  ]
     .map((o) => o.trim().replace(/\/$/, ''))
     .filter(Boolean);
 

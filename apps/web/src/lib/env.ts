@@ -49,7 +49,8 @@ if (!parsedEnv.success) {
 
 const validatedEnv = parsedEnv.data;
 
-export const API_BASE_URL = validatedEnv.NEXT_PUBLIC_API_URL.replace(/\/$/, '');
+const rawApiUrl = validatedEnv.NEXT_PUBLIC_API_URL.replace(/\/+$/, '');
+export const API_BASE_URL = rawApiUrl.endsWith('/api') ? rawApiUrl : `${rawApiUrl}/api`;
 
 export const PUBLIC_BUSINESS_CONFIG = {
   name: validatedEnv.NEXT_PUBLIC_BUSINESS_NAME,

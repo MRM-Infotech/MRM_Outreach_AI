@@ -22,9 +22,21 @@ export class AppController {
 
   @Public()
   @Get('health')
-  getHealth() {
+  async getHealth() {
+    let db = 'not_configured';
+    if (this.prisma) {
+      try {
+        await this.prisma.$queryRaw`SELECT 1`;
+        db = 'connected';
+      } catch {
+        db = 'disconnected';
+      }
+    }
     return {
-      status: 'ok',
+      ok: db !== 'disconnected',
+      status: db === 'disconnected' ? 'degraded' : 'ok',
+      db,
+      workerMode: 'serverless-inline',
       version: '1.0.0',
       timestamp: new Date().toISOString(),
       service: 'MRM Outreach AI API',
