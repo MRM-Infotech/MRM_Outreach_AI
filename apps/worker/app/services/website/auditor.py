@@ -1,36 +1,10 @@
 import time
-from typing import Any, Dict, List
-from urllib.parse import urljoin
+from typing import Any, Dict
 
-import httpx
 from bs4 import BeautifulSoup
 from fastapi import HTTPException
 
-from app.core.config import settings
-from app.core.security import assert_safe_public_url
-
-
-async def _fetch_safe_html(client: httpx.AsyncClient, initial_url: str) -> tuple[str, int, str]:
-    current_url = assert_safe_public_url(initial_url)
-    for _ in range(3):
-        async with client.stream("GET", current_url) as resp:
-            if 300 <= resp.status_code < 400 and resp.headers.get("location"):
-                next_url = urljoin(current_url, resp.headers["location"])
-                current_url = assert_safe_public_url(next_url)
-                continue
-
-            chunks: List[bytes] = []
-            total = 0
-            async for chunk in resp.aiter_bytes():
-                total += len(chunk)
-                if total > settings.MAX_RESPONSE_BYTES:
-                    break
-                chunks.append(chunk)
-
-            html = b"".join(chunks).decode("utf-8", errors="ignore")
-            return current_url, resp.status_code, html
-
-    raise httpx.TooManyRedirects("Too many redirects")
+from app.core.safe_fetch import safe_fetch_url
 
 
 async def audit_website(url: str) -> Dict[str, Any]:
@@ -38,17 +12,12 @@ async def audit_website(url: str) -> Dict[str, Any]:
     if not target.startswith(("http://", "https://")):
         target = f"https://{target}"
 
-    safe_target = assert_safe_public_url(target)
-
     start = time.perf_counter()
     try:
-        async with httpx.AsyncClient(
-            follow_redirects=False,
-            timeout=settings.REQUEST_TIMEOUT_SEC,
-            verify=True,
-            headers={"User-Agent": "MRMOutreachBot/1.0 (+https://mrminfotech.com)"},
-        ) as client:
-            final_url, status_code, html = await _fetch_safe_html(client, safe_target)
+        fetched = await safe_fetch_url(target, check_robots=True)
+        final_url = fetched.final_url
+        status_code = fetched.status_code
+        html = fetched.text
         load_ms = int((time.perf_counter() - start) * 1000)
 
         soup = BeautifulSoup(html, "html.parser")
@@ -67,7 +36,6 @@ async def audit_website(url: str) -> Dict[str, Any]:
             k in lower_html for k in ["add to cart", "shopify", "woocommerce", "checkout"]
         )
 
-        # Calculate realistic scores
         perf_score = 95 if load_ms < 800 else 80 if load_ms < 1800 else 60 if load_ms < 3500 else 35
         seo_score = 40
         if title:
@@ -119,7 +87,7 @@ async def audit_website(url: str) -> Dict[str, Any]:
         raise
     except Exception as e:
         return {
-            "url": safe_target,
+            "url": target,
             "status": "FAILED",
             "performance_score": 0,
             "seo_score": 0,

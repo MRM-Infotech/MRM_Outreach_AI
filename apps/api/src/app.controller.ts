@@ -25,10 +25,7 @@ export class AppController {
   getHealth() {
     return {
       status: 'ok',
-      version: '1.0.0',
       timestamp: new Date().toISOString(),
-      service: 'MRM Outreach AI API',
-      uptime: process.uptime(),
     };
   }
 

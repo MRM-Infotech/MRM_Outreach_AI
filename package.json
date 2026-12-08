@@ -14,7 +14,8 @@
     "typecheck": "turbo typecheck",
     "dev:web": "turbo dev --filter=web",
     "dev:api": "turbo dev --filter=api",
-    "dev:worker": "cd apps/worker && uvicorn app.main:app --reload --port 8001",
+    "dev:worker": "apps\\worker\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --app-dir apps/worker --host 127.0.0.1 --port 8001 --reload",
+    "test": "turbo test",
     "db:generate": "node node_modules/prisma/build/index.js generate --schema=packages/database/prisma",
     "db:validate": "node node_modules/prisma/build/index.js validate --schema=packages/database/prisma",
     "db:migrate": "node node_modules/prisma/build/index.js migrate dev --schema=packages/database/prisma",
@@ -22,11 +23,17 @@
     "db:studio": "node node_modules/prisma/build/index.js studio --schema=packages/database/prisma"
   },
   "devDependencies": {
+    "cross-env": "^7.0.3",
     "postcss": "^8.5.34",
     "turbo": "^2.11.13"
   },
   "dependencies": {
     "@neon/config": "^1.14.16",
     "@neon/env": "^2.1.19"
+  },
+  "msw": {
+    "workerDirectory": [
+      "apps\\web\\public"
+    ]
   }
 }

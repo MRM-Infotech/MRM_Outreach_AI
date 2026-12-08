@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  node-quality-and-tests:
+    name: Node (Lint, Typecheck, Tests, Prisma, Audit)
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: "postgresql://ci_user:ci_placeholder_pass@127.0.0.1:5432/mrm_ci?schema=public"
+      DIRECT_URL: "postgresql://ci_user:ci_placeholder_pass@127.0.0.1:5432/mrm_ci?schema=public"
+      NEXT_PUBLIC_API_URL: "http://localhost:3001/api"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate Prisma schema
+        run: npm run db:validate
+
+      - name: Generate Prisma client
+        run: npm run db:generate
+
+      - name: Check NEXT_PUBLIC env safety
+        run: node apps/web/scripts/check-public-env.mjs
+
+      - name: Lint workspaces
+        run: npm run lint
+
+      - name: Typecheck workspaces
+        run: npm run typecheck
+
+      - name: Run API unit tests
+        run: npm --workspace=apps/api run test
+
+      - name: Run Web component tests
+        run: npm --workspace=apps/web run test
+
+      - name: Security audit (fail on high or critical)
+        run: npm audit --audit-level=high
+
+  python-worker-tests-and-audit:
+    name: Python Worker (Tests & pip-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: apps/worker/requirements.txt
+
+      - name: Install worker dependencies and audit tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r apps/worker/requirements.txt pytest pytest-asyncio pip-audit
+
+      - name: Run worker unit and SSRF tests
+        working-directory: apps/worker
+        run: python -m pytest tests -v
+
+      - name: Audit Python dependencies (pip-audit)
+        run: python -m pip_audit -r apps/worker/requirements.txt
+
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

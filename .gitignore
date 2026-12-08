@@ -10,15 +10,20 @@ build/
 out/
 .turbo/
 
-# Environment
+# Environment & Secrets (never commit real credentials or keys)
 .env
+.env.*
+!.env.example
+!**/.env.example
 apps/api/.env
 apps/worker/.env
 apps/web/.env.local
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+*.pem
+*.key
+*.p12
+*.pfx
+*service-account*.json
+.neon
 
 # Python
 venv/
@@ -27,6 +32,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .eggs/
+.pytest_cache/
 
 # Prisma
 apps/api/prisma/*.db
@@ -50,16 +56,21 @@ yarn-error.log*
 twenty/
 ../twenty/
 
-# Testing
+# Testing & Playwright
 coverage/
 .nyc_output/
+playwright-report/
+test-results/
 
 # Misc
 *.tsbuildinfo
 
-# Generated Exports & Temp Benchmarks
+# Uploads, Generated Exports & Temp Files
+uploads/
+exports/
+apps/api/uploads/
+apps/api/exports/
 storage/exports/
 apps/api/storage/exports/
 tmp/
 apps/api/tmp/
-.neon
