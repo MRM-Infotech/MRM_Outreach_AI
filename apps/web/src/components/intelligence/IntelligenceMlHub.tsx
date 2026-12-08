@@ -53,7 +53,7 @@ function scoreLeadFromOverview(
   lead: LeadRecord,
   mlPrediction?: {
     probability?: number;
-    topSignals?: string[];
+    topSignals?: Array<string | { feature: string; contribution: number }>;
     assignedToName?: string | null;
   },
 ): LeadPredictionRow {
@@ -89,7 +89,21 @@ function scoreLeadFromOverview(
           ? 'Medium'
           : 'Low';
 
-  const signals: string[] = [...(mlPrediction?.topSignals ?? [])];
+  const rawSignals = Array.isArray(mlPrediction?.topSignals) ? mlPrediction.topSignals : [];
+  const signals: string[] = rawSignals
+    .map((item) => {
+      if (typeof item === 'string') return item;
+      if (item && typeof item === 'object' && 'feature' in item) {
+        const label = String(item.feature ?? '').replace(/_/g, ' ');
+        if (typeof item.contribution === 'number') {
+          const sign = item.contribution >= 0 ? '+' : '';
+          return `${label} (${sign}${item.contribution.toFixed(2)})`;
+        }
+        return label;
+      }
+      return '';
+    })
+    .filter(Boolean);
   if (signals.length === 0) {
     if (hasValidEmail) signals.push('Verified Contacts');
     if (!hasMobile) signals.push('No Mobile Viewport');
@@ -140,7 +154,14 @@ export function IntelligenceMlHub() {
   const [mlMetrics, setMlMetrics] = useState<any>(null);
   const [activeReps, setActiveReps] = useState<Array<{ id: string; name: string; weight: number }>>([]);
   const [mlPredictions, setMlPredictions] = useState<
-    Record<string, { probability?: number; topSignals?: string[]; assignedToName?: string | null }>
+    Record<
+      string,
+      {
+        probability?: number;
+        topSignals?: Array<string | { feature: string; contribution: number }>;
+        assignedToName?: string | null;
+      }
+    >
   >({});
   const [mlClusters, setMlClusters] = useState<Array<{ clusterId: number; label: string; count: number; pct: number }>>([]);
   const [loading, setLoading] = useState(true);
