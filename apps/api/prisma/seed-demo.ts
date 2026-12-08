@@ -1,3 +1,4 @@
+import '../src/config/load-env';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import {

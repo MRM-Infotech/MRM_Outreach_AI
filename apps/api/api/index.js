@@ -1,4 +1,11 @@
 require('reflect-metadata');
+try {
+  if (process.env.VERCEL !== '1') {
+    require('../dist/config/load-env');
+  }
+} catch {
+  // Ignore if running before build
+}
 
 let cachedServer = null;
 

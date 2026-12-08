@@ -49,7 +49,7 @@ import { ExportsModule } from './modules/exports/exports.module';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: ['.env', '../../.env'],
+      envFilePath: ['.env', 'apps/api/.env', '../../.env'],
       validate: validateEnv,
     }),
     ScheduleModule.forRoot(),
