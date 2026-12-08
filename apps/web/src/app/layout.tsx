@@ -39,9 +39,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${redHatText.variable} ${radioCanadaBig.variable} ${redHatMono.variable}`}
     >
-      <body className="bg-[#F8F7FC] font-sans text-[#1B1B24] antialiased">
+      <body
+        suppressHydrationWarning
+        className="bg-[#F8F7FC] font-sans text-[#1B1B24] antialiased"
+      >
         <MockProvider>
           <ToastProvider>
             <AuthProvider>{children}</AuthProvider>

@@ -51,7 +51,7 @@ export class ScrapeJobsProcessor implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    if (process.env.DISABLE_BULLMQ_WORKERS === 'true') {
+    if (process.env.VERCEL === '1' || process.env.DISABLE_BULLMQ_WORKERS === 'true') {
       return;
     }
 

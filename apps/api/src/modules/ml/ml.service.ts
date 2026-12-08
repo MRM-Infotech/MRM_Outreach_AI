@@ -1,0 +1,244 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../../prisma/prisma.service';
+import {
+  predictLogisticRegression,
+  trainLogisticRegression,
+  TrainedLogisticModel,
+} from './algorithms/logistic-regression.model';
+import {
+  predictRandomForest,
+  trainRandomForest,
+  TrainedRandomForest,
+} from './algorithms/random-forest.model';
+import { runKMeans } from './algorithms/kmeans.model';
+import {
+  predictTfidfClassifier,
+  trainTfidfClassifier,
+  TfidfClassifierModel,
+} from './algorithms/tfidf-classifier.model';
+import { AssigneeCandidate, runRoundRobinSequence } from './algorithms/round-robin.algorithm';
+import { evaluateBinaryClassifier } from './evaluation/metrics.util';
+
+const FEATURE_NAMES = [
+  'has_website',
+  'has_ssl',
+  'mobile_friendly',
+  'perf_score',
+  'seo_score',
+  'valid_email',
+  'has_phone',
+];
+
+@Injectable()
+export class MlService {
+  private logisticModel: TrainedLogisticModel | null = null;
+  private forestModel: TrainedRandomForest | null = null;
+  private tfidfModel: TfidfClassifierModel | null = null;
+  private lastTrainedAt: string | null = null;
+  private lastMetrics: Record<string, unknown> | null = null;
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  private extractFeatures(lead: any): number[] {
+    const audit = lead.websiteAudits?.[0];
+    return [
+      lead.website ? 1 : 0,
+      lead.website?.startsWith('https://') ? 1 : 0,
+      audit?.mobileFriendly ? 1 : 0,
+      (audit?.performanceScore ?? 50) / 100,
+      (audit?.seoScore ?? 50) / 100,
+      lead.emailValidationStatus === 'VALID' ? 1 : 0,
+      lead.phone ? 1 : 0,
+    ];
+  }
+
+  private getSyntheticBaselineDataset() {
+    const rows = [
+      { x: [0, 0, 0, 0.0, 0.0, 1, 1], y: 1, text: 'no website valid email phone high opportunity' },
+      { x: [1, 0, 0, 0.3, 0.2, 1, 1], y: 1, text: 'outdated http website slow mobile broken' },
+      { x: [1, 1, 0, 0.4, 0.3, 1, 0], y: 1, text: 'missing mobile viewport seo optimization needed' },
+      { x: [1, 1, 1, 0.9, 0.9, 0, 0], y: 0, text: 'modern fast website no valid email' },
+      { x: [1, 1, 1, 0.85, 0.8, 1, 1], y: 0, text: 'functional responsive ssl website' },
+      { x: [0, 0, 0, 0.0, 0.0, 0, 1], y: 0, text: 'no website no email unreachable' },
+      { x: [1, 0, 1, 0.5, 0.4, 1, 1], y: 1, text: 'no ssl certificate slow response' },
+      { x: [1, 1, 1, 0.95, 0.92, 1, 0], y: 0, text: 'fast modern website already optimized' },
+    ];
+    return rows;
+  }
+
+  async trainModels(organizationId: string) {
+    const leads = await this.prisma.withWorkspace(organizationId, (tx) =>
+      tx.lead.findMany({
+        where: { organizationId, deletedAt: null },
+        include: { websiteAudits: { orderBy: { createdAt: 'desc' }, take: 1 } },
+        take: 500,
+      }),
+    );
+
+    const baseline = this.getSyntheticBaselineDataset();
+    const X: number[][] = [];
+    const y: number[] = [];
+    const texts: string[] = [];
+    const textLabels: string[] = [];
+
+    for (const lead of leads) {
+      X.push(this.extractFeatures(lead));
+      const positive = ['REPLIED', 'QUALIFIED', 'CONVERTED'].includes(lead.status) || !lead.website ? 1 : 0;
+      y.push(positive);
+      texts.push(`${lead.businessName ?? ''} ${lead.websiteAudits?.[0]?.summary ?? 'local business'}`);
+      textLabels.push(positive === 1 ? 'HIGH_OPPORTUNITY' : 'LOW_OPPORTUNITY');
+    }
+
+    if (X.length < 8) {
+      for (const row of baseline) {
+        X.push(row.x);
+        y.push(row.y);
+        texts.push(row.text);
+        textLabels.push(row.y === 1 ? 'HIGH_OPPORTUNITY' : 'LOW_OPPORTUNITY');
+      }
+    }
+
+    this.logisticModel = trainLogisticRegression(X, y, FEATURE_NAMES);
+    this.forestModel = trainRandomForest(X, y, FEATURE_NAMES);
+    this.tfidfModel = trainTfidfClassifier(texts, textLabels);
+
+    const lrPreds = X.map((row) => predictLogisticRegression(this.logisticModel!, row).predictedLabel);
+    const rfPreds = X.map((row) => predictRandomForest(this.forestModel!, row).predictedLabel);
+    const kmeansRes = runKMeans(X, Math.min(3, X.length));
+
+    this.lastTrainedAt = new Date().toISOString();
+    this.lastMetrics = {
+      datasetSize: X.length,
+      logisticRegression: evaluateBinaryClassifier(y, lrPreds),
+      randomForest: {
+        ...evaluateBinaryClassifier(y, rfPreds),
+        featureImportances: this.forestModel.featureImportances,
+      },
+      kmeans: {
+        k: kmeansRes.k,
+        silhouetteScore: kmeansRes.silhouetteScore,
+      },
+    };
+
+    return {
+      trainedAt: this.lastTrainedAt,
+      metrics: this.lastMetrics,
+    };
+  }
+
+  getModelsStatus() {
+    return {
+      trained: Boolean(this.logisticModel && this.forestModel),
+      lastTrainedAt: this.lastTrainedAt,
+      metrics: this.lastMetrics,
+      availableAlgorithms: [
+        'LOGISTIC_REGRESSION',
+        'RANDOM_FOREST',
+        'KMEANS',
+        'TFIDF_CLASSIFIER',
+        'ROUND_ROBIN',
+        'WEIGHTED_ROUND_ROBIN',
+        'LEAST_LOADED',
+      ],
+    };
+  }
+
+  async predictLead(organizationId: string, leadId: string) {
+    const lead = await this.prisma.withWorkspace(organizationId, (tx) =>
+      tx.lead.findFirst({
+        where: { id: leadId, organizationId, deletedAt: null },
+        include: { websiteAudits: { orderBy: { createdAt: 'desc' }, take: 1 } },
+      }),
+    );
+    if (!lead) throw new NotFoundException(`Lead "${leadId}" not found`);
+
+    if (!this.logisticModel || !this.forestModel) {
+      await this.trainModels(organizationId);
+    }
+
+    const features = this.extractFeatures(lead);
+    const lr = predictLogisticRegression(this.logisticModel!, features);
+    const rf = predictRandomForest(this.forestModel!, features);
+
+    return {
+      leadId: lead.id,
+      businessName: lead.businessName,
+      logisticRegression: lr,
+      randomForest: rf,
+      combinedProbability: Number(((lr.probability + rf.probability) / 2).toFixed(4)),
+    };
+  }
+
+  async clusterLeads(organizationId: string, k = 3) {
+    const leads = await this.prisma.withWorkspace(organizationId, (tx) =>
+      tx.lead.findMany({
+        where: { organizationId, deletedAt: null },
+        include: { websiteAudits: { orderBy: { createdAt: 'desc' }, take: 1 } },
+        take: 300,
+      }),
+    );
+    const X = leads.map((l) => this.extractFeatures(l));
+    const result = runKMeans(X, k);
+    return {
+      totalLeads: leads.length,
+      k: result.k,
+      silhouetteScore: result.silhouetteScore,
+      assignments: leads.map((l, idx) => ({
+        leadId: l.id,
+        businessName: l.businessName,
+        cluster: result.assignments[idx] ?? 0,
+      })),
+    };
+  }
+
+  assignRoundRobin(
+    itemIds: string[],
+    candidates: AssigneeCandidate[],
+    mode: 'ROUND_ROBIN' | 'WEIGHTED_ROUND_ROBIN' | 'LEAST_LOADED' = 'WEIGHTED_ROUND_ROBIN',
+    startCursor = 0,
+  ) {
+    return runRoundRobinSequence(itemIds, candidates, mode, startCursor);
+  }
+
+  runPlayground(payload: {
+    algorithm: string;
+    features?: number[];
+    text?: string;
+    itemIds?: string[];
+    candidates?: AssigneeCandidate[];
+  }) {
+    if (payload.algorithm === 'ROUND_ROBIN' || payload.algorithm === 'WEIGHTED_ROUND_ROBIN' || payload.algorithm === 'LEAST_LOADED') {
+      return runRoundRobinSequence(
+        payload.itemIds ?? ['lead-1', 'lead-2', 'lead-3', 'lead-4'],
+        payload.candidates ?? [
+          { id: 'u1', name: 'Rep A', weight: 2, activeLeads: 3, isActive: true },
+          { id: 'u2', name: 'Rep B', weight: 1, activeLeads: 1, isActive: true },
+        ],
+        payload.algorithm,
+      );
+    }
+
+    const baseline = this.getSyntheticBaselineDataset();
+    const X = baseline.map((r) => r.x);
+    const y = baseline.map((r) => r.y);
+    const row = payload.features ?? [1, 0, 0, 0.35, 0.3, 1, 1];
+
+    if (payload.algorithm === 'RANDOM_FOREST') {
+      const rf = this.forestModel ?? trainRandomForest(X, y, FEATURE_NAMES);
+      return predictRandomForest(rf, row);
+    }
+
+    if (payload.algorithm === 'TFIDF_CLASSIFIER') {
+      const tfidf =
+        this.tfidfModel ??
+        trainTfidfClassifier(
+          baseline.map((r) => r.text),
+          baseline.map((r) => (r.y === 1 ? 'HIGH_OPPORTUNITY' : 'LOW_OPPORTUNITY')),
+        );
+      return predictTfidfClassifier(tfidf, payload.text ?? 'outdated http website without mobile viewport');
+    }
+
+    const lr = this.logisticModel ?? trainLogisticRegression(X, y, FEATURE_NAMES);
+    return predictLogisticRegression(lr, row);
+  }
+}

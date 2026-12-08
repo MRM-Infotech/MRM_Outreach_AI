@@ -2,8 +2,8 @@
 
 | Phase | Priority | Status | Notes |
 | --- | --- | --- | --- |
-| **Phase 1** | **P0** | **Completed (100% Green — Awaiting Approval)** | Security, Multi-Tenant Isolation, RBAC, CSRF/CORS, Credential Redaction, Viewer Masking, Unsubscribe Hardening, `organization.findFirst()` fallback removal, and all 4 verification commands (`api typecheck`, `api test` 9/9, `api build`, `web typecheck`) passing with exit code 0. |
-| **Phase 2** | **P1** | Pending | Single-Backend Unification (Vercel 2-Deployment Ready) & Missing API Completion |
-| **Phase 3** | **P2** | Pending | Genuine ML Engine + Algorithms (Zero-API-First + Optional Gemini/Places) |
+| **Phase 1** | **P0** | **Completed (100% Green)** | Security, Multi-Tenant Isolation, RBAC, CSRF/CORS, Credential Redaction, Viewer Masking, Unsubscribe Hardening, `organization.findFirst()` fallback removal. |
+| **Phase 2** | **P1** | **Completed (Core + Vercel Ready)** | Real HTTP Website Auditor (SSRF-safe), Vercel Serverless entrypoint (`api/index.js`, `vercel.json`), BullMQ `VERCEL=1` guard, and frontend Tailwind v4 CSS/hydration fix. |
+| **Phase 3** | **P2** | **Completed (100% Green)** | TypeScript ML Engine (Logistic Regression, Random Forest, K-Means, TF-IDF, Round-Robin, Evaluation Metrics) + Python `scikit-learn` trainer + 16/16 API tests passing. |
 | **Phase 4** | **P2–P3** | Pending | Intelligence Dashboard, Algorithm Playground & CRM Automation |
 | **Phase 5** | **P0 Release Gate** | Pending | Cleanup, SaaS Quotas & 2-Deployment Vercel Go-Live |

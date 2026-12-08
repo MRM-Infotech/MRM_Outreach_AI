@@ -23,6 +23,7 @@ import { LeadsModule } from './modules/leads/leads.module';
 import { ImportsModule } from './modules/imports/imports.module';
 import { ContactsModule } from './modules/contacts/contacts.module';
 import { WebsiteAuditModule } from './modules/website-audit/website-audit.module';
+import { MlModule } from './modules/ml/ml.module';
 import { AiAnalysisModule } from './modules/ai-analysis/ai-analysis.module';
 import { ServiceOfferingsModule } from './modules/service-offerings/service-offerings.module';
 import { EmailTemplatesModule } from './modules/email-templates/email-templates.module';
@@ -61,6 +62,7 @@ import { ExportsModule } from './modules/exports/exports.module';
     ImportsModule,
     ContactsModule,
     WebsiteAuditModule,
+    MlModule,
     AiAnalysisModule,
     ServiceOfferingsModule,
     EmailTemplatesModule,
