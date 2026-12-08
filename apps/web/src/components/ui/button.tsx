@@ -1,42 +1,90 @@
-import * as React from "react";
-import { cn } from "@/lib/utils";
+import * as React from 'react';
+import { Loader2 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "default" | "destructive" | "outline" | "secondary" | "ghost" | "link";
-  size?: "default" | "sm" | "lg" | "icon";
+export type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'ghost'
+  | 'danger'
+  | 'link'
+  // Legacy aliases mapped cleanly to Light Indigo tokens
+  | 'default'
+  | 'outline'
+  | 'destructive';
+
+export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon' | 'default';
+
+export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  loading?: boolean;
+  loadingText?: string;
 }
 
-const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = "default", size = "default", ...props }, ref) => {
-    const baseStyles =
-      "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer";
+const VARIANT_CLASSES: Record<ButtonVariant, string> = {
+  primary:
+    'bg-[#3525CD] text-white hover:bg-[#2B1EB0] active:bg-[#221794] border border-transparent shadow-xs',
+  default:
+    'bg-[#3525CD] text-white hover:bg-[#2B1EB0] active:bg-[#221794] border border-transparent shadow-xs',
+  secondary:
+    'bg-white text-[#1B1B24] border border-[#E3E0F4] hover:bg-[#F5F2FF] active:bg-[#EAE6F4]',
+  outline:
+    'bg-white text-[#1B1B24] border border-[#E3E0F4] hover:bg-[#F5F2FF] active:bg-[#EAE6F4]',
+  ghost:
+    'bg-transparent text-[#464555] border border-transparent hover:bg-[#F5F2FF] hover:text-[#1B1B24] active:bg-[#EAE6F4]',
+  danger:
+    'bg-[#93000A] text-white border border-transparent hover:bg-[#7A0008] active:bg-[#620006]',
+  destructive:
+    'bg-[#93000A] text-white border border-transparent hover:bg-[#7A0008] active:bg-[#620006]',
+  link:
+    'bg-transparent text-[#3525CD] border border-transparent underline-offset-4 hover:underline px-1',
+};
 
-    const variantStyles = {
-      default: "bg-blue-600 text-white shadow hover:bg-blue-700",
-      destructive: "bg-red-600 text-white shadow-sm hover:bg-red-700",
-      outline: "border border-zinc-200 bg-white shadow-sm hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-800",
-      secondary: "bg-zinc-100 text-zinc-900 shadow-sm hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-50 dark:hover:bg-zinc-700",
-      ghost: "hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-50",
-      link: "text-blue-600 underline-offset-4 hover:underline",
-    };
+// Enforce minimum 44x44px touch target on mobile, compact ergonomic sizing on sm+
+const SIZE_CLASSES: Record<ButtonSize, string> = {
+  sm: 'min-h-[44px] sm:min-h-[34px] px-3 py-1.5 text-xs gap-1.5',
+  md: 'min-h-[44px] sm:min-h-[40px] px-4 py-2 text-sm gap-2',
+  default: 'min-h-[44px] sm:min-h-[40px] px-4 py-2 text-sm gap-2',
+  lg: 'min-h-[48px] px-5 py-2.5 text-sm gap-2',
+  icon: 'min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] p-2',
+};
 
-    const sizeStyles = {
-      default: "h-9 px-4 py-2",
-      sm: "h-8 rounded-md px-3 text-xs",
-      lg: "h-10 rounded-md px-8",
-      icon: "h-9 w-9",
-    };
+export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
+  (
+    {
+      className,
+      variant = 'primary',
+      size = 'md',
+      loading = false,
+      loadingText,
+      disabled,
+      type = 'button',
+      children,
+      ...props
+    },
+    ref,
+  ) => {
+    const isDisabled = Boolean(disabled || loading);
 
     return (
       <button
-        className={cn(baseStyles, variantStyles[variant], sizeStyles[size], className)}
         ref={ref}
+        type={type}
+        disabled={isDisabled}
+        aria-busy={loading || undefined}
+        className={cn(
+          'inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525CD] disabled:cursor-not-allowed disabled:opacity-55',
+          VARIANT_CLASSES[variant],
+          SIZE_CLASSES[size],
+          className,
+        )}
         {...props}
-      />
+      >
+        {loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />}
+        <span>{loading && loadingText ? loadingText : children}</span>
+      </button>
     );
-  }
+  },
 );
-Button.displayName = "Button";
-
-export { Button };
+Button.displayName = 'Button';

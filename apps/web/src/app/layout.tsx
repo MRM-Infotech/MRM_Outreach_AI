@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import { Radio_Canada_Big, Red_Hat_Mono, Red_Hat_Text } from 'next/font/google';
 import './globals.css';
+import { MockProvider } from '@/mocks/MockProvider';
+import { ToastProvider } from '@/components/ui/ToastProvider';
+import { AuthProvider } from '@/lib/auth-context';
 
 const redHatText = Red_Hat_Text({
   subsets: ['latin'],
@@ -21,9 +24,15 @@ const redHatMono = Red_Hat_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'MRM Outreach AI — Lead Generation & Safe Outreach',
+  title: {
+    default: 'MRM Outreach AI — Lead Generation & Safe Outreach',
+    template: '%s | MRM Outreach AI',
+  },
   description:
-    'Traceable B2B lead discovery, 4-state email analysis, formula-safe XLSX exports, and bounded AI outreach.',
+    'Traceable B2B lead discovery, 4-state email validation, formula-safe Excel exports, website audits, and human-reviewed Amazon SES outreach.',
+  icons: {
+    icon: '/icon.svg',
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -33,7 +42,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${redHatText.variable} ${radioCanadaBig.variable} ${redHatMono.variable}`}
     >
       <body className="bg-[#F8F7FC] font-sans text-[#1B1B24] antialiased">
-        {children}
+        <MockProvider>
+          <ToastProvider>
+            <AuthProvider>{children}</AuthProvider>
+          </ToastProvider>
+        </MockProvider>
       </body>
     </html>
   );
