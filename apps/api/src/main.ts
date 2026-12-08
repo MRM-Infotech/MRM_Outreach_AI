@@ -12,7 +12,7 @@ async function bootstrap() {
     bodyParser: false,
   });
 
-  app.setGlobalPrefix('api', { exclude: ['/readyz', '/healthz'] });
+  app.setGlobalPrefix('api', { exclude: ['/', '/readyz', '/healthz'] });
   applyCoreSecurity(app);
   app.use(assertAllowedOrigin);
   app.use(verifyCsrfProtection);
