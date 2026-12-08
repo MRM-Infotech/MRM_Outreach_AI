@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { AuthService } from './auth.service';
-import { RegisterDto, LoginDto } from './dto/auth.dto';
+import { RegisterDto, LoginDto, VerifyOtpDto, ResendOtpDto } from './dto/auth.dto';
 import { Public } from '../../common/decorators/public.decorator';
 import {
   ACCESS_COOKIE_NAME,
@@ -43,28 +43,37 @@ export class AuthController {
 
   @Public()
   @Post('register')
-  async register(
-    @Body() dto: RegisterDto,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    if (process.env.DISABLE_PUBLIC_REGISTER !== 'false') {
+  async register(@Body() dto: RegisterDto) {
+    if (process.env.DISABLE_PUBLIC_REGISTER === 'true') {
       throw new ForbiddenException('Public registration is disabled for this workspace');
     }
-    const { accessToken, ...safeSession } = await this.authService.register(dto);
-    this.setSessionCookies(res, accessToken);
-    return safeSession;
+    return this.authService.initiateRegisterOtp(dto);
   }
 
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  async login(
-    @Body() dto: LoginDto,
+  async login(@Body() dto: LoginDto) {
+    return this.authService.initiateLoginOtp(dto);
+  }
+
+  @Public()
+  @Post('verify-otp')
+  @HttpCode(HttpStatus.OK)
+  async verifyOtp(
+    @Body() dto: VerifyOtpDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { accessToken, ...safeSession } = await this.authService.login(dto);
+    const { accessToken, ...safeSession } = await this.authService.verifyOtp(dto);
     this.setSessionCookies(res, accessToken);
     return safeSession;
+  }
+
+  @Public()
+  @Post('resend-otp')
+  @HttpCode(HttpStatus.OK)
+  async resendOtp(@Body() dto: ResendOtpDto) {
+    return this.authService.resendOtp(dto);
   }
 
   @Public()

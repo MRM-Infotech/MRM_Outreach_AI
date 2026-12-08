@@ -25,3 +25,17 @@ export class LoginDto {
   @IsNotEmpty()
   password: string;
 }
+
+export class VerifyOtpDto {
+  @IsEmail()
+  email: string;
+
+  @IsString()
+  @IsNotEmpty()
+  otp: string;
+}
+
+export class ResendOtpDto {
+  @IsEmail()
+  email: string;
+}

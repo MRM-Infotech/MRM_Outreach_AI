@@ -8,6 +8,8 @@ const CSRF_EXEMPT_PREFIXES = [
   '/api/public/',
   '/api/auth/login',
   '/api/auth/register',
+  '/api/auth/verify-otp',
+  '/api/auth/resend-otp',
   '/api/auth/logout',
   '/api/auth/forgot-password',
   '/api/auth/reset-password',

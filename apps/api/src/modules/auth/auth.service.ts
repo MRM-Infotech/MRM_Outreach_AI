@@ -1,5 +1,6 @@
 import {
   Injectable,
+  BadRequestException,
   ConflictException,
   UnauthorizedException,
   ForbiddenException,
@@ -8,16 +9,40 @@ import {
 import * as crypto from 'crypto';
 import * as jwt from 'jsonwebtoken';
 import { PrismaService } from '../../prisma/prisma.service';
-import { RegisterDto, LoginDto } from './dto/auth.dto';
+import { MailService } from './mail.service';
+import { RegisterDto, LoginDto, VerifyOtpDto, ResendOtpDto } from './dto/auth.dto';
 import { hashPassword, verifyPassword } from '../../common/utils/password.util';
 import {
   mapUserRoleToWorkspaceRole,
   WORKSPACE_ROLE_PERMISSIONS,
 } from '../../common/utils/permissions.util';
 
+interface PendingOtpEntry {
+  otp: string;
+  expiresAt: number;
+  userId: string;
+  organizationId: string;
+}
+
 @Injectable()
 export class AuthService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly otpStore = new Map<string, PendingOtpEntry>();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mailService: MailService,
+  ) {}
+
+  private generateAndStoreOtp(email: string, userId: string, organizationId: string): string {
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    this.otpStore.set(email.trim().toLowerCase(), {
+      otp,
+      expiresAt: Date.now() + 60_000,
+      userId,
+      organizationId,
+    });
+    return otp;
+  }
 
   private getJwtSecret(): string {
     const secret = process.env.JWT_SECRET;
@@ -187,6 +212,85 @@ export class AuthService {
         name: organization.name,
         slug: organization.slug,
       },
+    };
+  }
+
+  async initiateRegisterOtp(dto: RegisterDto) {
+    const session = await this.register(dto);
+    const email = session.user.email.toLowerCase();
+    const otp = this.generateAndStoreOtp(email, session.user.id, session.organization.id);
+    await this.mailService.sendOtpEmail(email, otp);
+    return {
+      requiresOtp: true,
+      email,
+      expiresIn: 60,
+    };
+  }
+
+  async initiateLoginOtp(dto: LoginDto) {
+    const session = await this.login(dto);
+    const email = session.user.email.toLowerCase();
+    const otp = this.generateAndStoreOtp(email, session.user.id, session.organization.id);
+    await this.mailService.sendOtpEmail(email, otp);
+    return {
+      requiresOtp: true,
+      email,
+      expiresIn: 60,
+    };
+  }
+
+  async verifyOtp(dto: VerifyOtpDto) {
+    const email = dto.email.trim().toLowerCase();
+    const entry = this.otpStore.get(email);
+    if (!entry || Date.now() > entry.expiresAt || entry.otp !== dto.otp.trim()) {
+      throw new BadRequestException('OTP expired or invalid');
+    }
+
+    this.otpStore.delete(email);
+    await this.prisma.user
+      .update({
+        where: { id: entry.userId },
+        data: { emailVerifiedAt: new Date() },
+      })
+      .catch(() => null);
+
+    const profile = await this.getProfile(entry.userId, entry.organizationId);
+    const accessToken = this.signAccessToken(entry.userId, email, entry.organizationId);
+    return {
+      accessToken,
+      success: true,
+      ...profile,
+    };
+  }
+
+  async resendOtp(dto: ResendOtpDto) {
+    const email = dto.email.trim().toLowerCase();
+    const existing = this.otpStore.get(email);
+
+    let userId = existing?.userId;
+    let organizationId = existing?.organizationId;
+
+    if (!userId || !organizationId) {
+      const user = await this.prisma.user.findUnique({
+        where: { email },
+        include: { memberships: { include: { organization: true } } },
+      });
+      if (!user || !user.isActive) {
+        throw new BadRequestException('No active account found for this email');
+      }
+      const org = user.memberships.find((m) => m.organization.isActive)?.organization;
+      if (!org) {
+        throw new BadRequestException('No active workspace found for this account');
+      }
+      userId = user.id;
+      organizationId = org.id;
+    }
+
+    const otp = this.generateAndStoreOtp(email, userId, organizationId);
+    await this.mailService.sendOtpEmail(email, otp);
+    return {
+      success: true,
+      expiresIn: 60,
     };
   }
 
