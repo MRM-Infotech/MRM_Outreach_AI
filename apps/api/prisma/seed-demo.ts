@@ -805,10 +805,12 @@ async function seedDemo() {
 }
 
 seedDemo()
-  .catch((err) => {
-    console.error('[SEED_DEMO_ERROR]', err);
-    process.exit(1);
-  })
-  .finally(async () => {
+  .then(async () => {
     await prisma.$disconnect();
+    process.exit(0);
+  })
+  .catch(async (err) => {
+    console.error('[SEED_DEMO_ERROR]', err);
+    await prisma.$disconnect();
+    process.exit(1);
   });

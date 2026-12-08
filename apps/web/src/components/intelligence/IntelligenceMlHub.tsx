@@ -440,6 +440,20 @@ export function IntelligenceMlHub() {
             <FlaskConical className="h-3.5 w-3.5 text-[#3525CD]" aria-hidden="true" />
             Algorithm Playground (Sandbox)
           </a>
+          <Link
+            href="/search"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#E4E6F1] bg-white px-3 py-1.5 text-xs font-medium text-[#181826] transition hover:bg-[#F5F6FB]"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#3525CD]" aria-hidden="true" />
+            Batch Scraper
+          </Link>
+          <Link
+            href="/exports"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#E4E6F1] bg-white px-3 py-1.5 text-xs font-medium text-[#181826] transition hover:bg-[#F5F6FB]"
+          >
+            <Download className="h-3.5 w-3.5 text-[#3525CD]" aria-hidden="true" />
+            Pro CSV Export
+          </Link>
           <button
             type="button"
             onClick={() => void handleQuickExport('xlsx')}
