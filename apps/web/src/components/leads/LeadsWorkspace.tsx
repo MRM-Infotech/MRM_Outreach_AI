@@ -7,6 +7,7 @@ import {
   Columns3,
   Download,
   ExternalLink,
+  Plus,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -90,6 +91,16 @@ export default function LeadsWorkspace() {
 
   const [bulkBusy, setBulkBusy] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [creatingLead, setCreatingLead] = useState(false);
+  const [newLead, setNewLead] = useState({
+    businessName: '',
+    businessEmail: '',
+    businessPhone: '',
+    website: '',
+    businessCategory: '',
+    city: '',
+  });
 
   const loadLeads = useCallback(async () => {
     setLoading(true);
@@ -187,6 +198,39 @@ export default function LeadsWorkspace() {
     }
   };
 
+  const handleCreateLead = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newLead.businessName.trim() || creatingLead) return;
+    setCreatingLead(true);
+    const res = await apiRequest('/leads', {
+      method: 'POST',
+      body: {
+        businessName: newLead.businessName.trim(),
+        businessEmail: newLead.businessEmail.trim() || undefined,
+        businessPhone: newLead.businessPhone.trim() || undefined,
+        website: newLead.website.trim() || undefined,
+        businessCategory: newLead.businessCategory.trim() || undefined,
+        city: newLead.city.trim() || undefined,
+      },
+    });
+    setCreatingLead(false);
+    if (!res.ok) {
+      toast.error(res.error ?? 'Could not create lead.');
+      return;
+    }
+    toast.success(`Added lead "${newLead.businessName.trim()}".`);
+    setNewLead({
+      businessName: '',
+      businessEmail: '',
+      businessPhone: '',
+      website: '',
+      businessCategory: '',
+      city: '',
+    });
+    setAddModalOpen(false);
+    await loadLeads();
+  };
+
   const handleConfirmBulkDelete = async () => {
     if (selectedIds.size === 0 || bulkBusy) return;
     setBulkBusy(true);
@@ -229,6 +273,16 @@ export default function LeadsWorkspace() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={() => setAddModalOpen(true)}
+            className="bg-[#3525CD] hover:bg-[#2B1EB0]"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            Add Lead
+          </Button>
           <Button variant="secondary" size="sm" onClick={() => void loadLeads()} loading={loading}>
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Refresh
@@ -653,6 +707,113 @@ export default function LeadsWorkspace() {
         onConfirm={handleConfirmBulkDelete}
         onCancel={() => setConfirmDeleteOpen(false)}
       />
+
+      {addModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-lead-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#120F28]/60 p-4 backdrop-blur-xs"
+        >
+          <form
+            onSubmit={handleCreateLead}
+            className="w-full max-w-lg space-y-4 rounded-2xl border border-[#E3E0F4] bg-white p-6 shadow-xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 id="add-lead-modal-title" className="font-headline text-lg font-semibold text-[#1B1B24]">
+                Add Lead Manually
+              </h2>
+              <button
+                type="button"
+                onClick={() => setAddModalOpen(false)}
+                className="text-xs font-medium text-[#464555] hover:text-[#1B1B24]"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-medium text-[#1B1B24]">
+                  Business Name *
+                </label>
+                <input
+                  required
+                  type="text"
+                  value={newLead.businessName}
+                  onChange={(e) => setNewLead((p) => ({ ...p, businessName: e.target.value }))}
+                  placeholder="e.g. Sylhet Dental Care"
+                  className="w-full rounded-lg border border-[#E3E0F4] px-3 py-2 text-xs text-[#1B1B24] focus:border-[#3525CD] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#1B1B24]">Email</label>
+                <input
+                  type="email"
+                  value={newLead.businessEmail}
+                  onChange={(e) => setNewLead((p) => ({ ...p, businessEmail: e.target.value }))}
+                  placeholder="contact@example.com"
+                  className="w-full rounded-lg border border-[#E3E0F4] px-3 py-2 text-xs text-[#1B1B24] focus:border-[#3525CD] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#1B1B24]">Phone</label>
+                <input
+                  type="text"
+                  value={newLead.businessPhone}
+                  onChange={(e) => setNewLead((p) => ({ ...p, businessPhone: e.target.value }))}
+                  placeholder="+88017..."
+                  className="w-full rounded-lg border border-[#E3E0F4] px-3 py-2 text-xs text-[#1B1B24] focus:border-[#3525CD] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#1B1B24]">Website</label>
+                <input
+                  type="text"
+                  value={newLead.website}
+                  onChange={(e) => setNewLead((p) => ({ ...p, website: e.target.value }))}
+                  placeholder="https://example.com"
+                  className="w-full rounded-lg border border-[#E3E0F4] px-3 py-2 text-xs text-[#1B1B24] focus:border-[#3525CD] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#1B1B24]">Category</label>
+                <input
+                  type="text"
+                  value={newLead.businessCategory}
+                  onChange={(e) => setNewLead((p) => ({ ...p, businessCategory: e.target.value }))}
+                  placeholder="e.g. Restaurant, Clinic"
+                  className="w-full rounded-lg border border-[#E3E0F4] px-3 py-2 text-xs text-[#1B1B24] focus:border-[#3525CD] focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-medium text-[#1B1B24]">Location / City</label>
+                <input
+                  type="text"
+                  value={newLead.city}
+                  onChange={(e) => setNewLead((p) => ({ ...p, city: e.target.value }))}
+                  placeholder="e.g. Dhaka, Sylhet"
+                  className="w-full rounded-lg border border-[#E3E0F4] px-3 py-2 text-xs text-[#1B1B24] focus:border-[#3525CD] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" size="sm" onClick={() => setAddModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" size="sm" loading={creatingLead}>
+                Save Lead
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

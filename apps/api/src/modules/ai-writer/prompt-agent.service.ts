@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { QueueService } from '../../common/queues/queue.service';
 import { createConfiguredLlmPlanner } from '../../adapters/llmPlanner.adapter';
+import { processV11AgentRunJob } from '../../workers/v11.workers';
 
 // Fixed allowlist strictly from Proposal v1.1 Section 5.4
 export const FIXED_AGENT_TOOLS = [
@@ -297,10 +298,23 @@ export class PromptAgentService {
       });
     });
 
-    await this.queueService.enqueueAgentRun({
-      organizationId,
-      agentRunId: updated.id,
-    });
+    const isServerless =
+      process.env.VERCEL === '1' ||
+      process.env.DISABLE_BULLMQ_WORKERS === 'true' ||
+      process.env.DISABLE_EMBEDDED_WORKERS === 'true' ||
+      !process.env.REDIS_URL;
+
+    if (isServerless) {
+      await processV11AgentRunJob(this.prisma, {
+        workspaceId: organizationId,
+        agentRunId: updated.id,
+      });
+    } else {
+      await this.queueService.enqueueAgentRun({
+        organizationId,
+        agentRunId: updated.id,
+      });
+    }
 
     await this.auditLogs.record({
       organizationId,
@@ -309,6 +323,10 @@ export class PromptAgentService {
       entityType: 'AgentRun',
       entityId: runId,
     });
+
+    if (isServerless) {
+      return this.findOne(organizationId, updated.id);
+    }
 
     return updated;
   }

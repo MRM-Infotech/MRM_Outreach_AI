@@ -7,6 +7,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "postinstall": "prisma generate --schema=prisma/schema",
+    "vercel-build": "prisma generate --schema=prisma/schema && npm run build",
     "db:generate": "prisma generate --schema=prisma/schema",
     "db:push": "prisma db push --schema=prisma/schema",
     "db:migrate": "prisma migrate dev --schema=prisma/schema",

@@ -7,9 +7,11 @@ import { z } from 'zod';
 import {
   AlertTriangle,
   ArrowLeft,
+  Mail,
   Pause,
   Play,
   RefreshCw,
+  Sparkles,
 } from 'lucide-react';
 import {
   campaignSchema,
@@ -17,6 +19,7 @@ import {
   type CampaignRecord,
   type DeliveryEventRecord,
 } from '@/contracts';
+import { generateCampaignDraftsAction } from '@/actions/campaigns.actions';
 import { apiRequest } from '@/lib/api-client';
 import { maskEmailForViewer, useCan } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
@@ -59,6 +62,20 @@ export default function CampaignDetailPage() {
 
   const [confirmAction, setConfirmAction] = useState<'send' | 'pause' | null>(null);
   const [mutating, setMutating] = useState(false);
+  const [generatingDrafts, setGeneratingDrafts] = useState(false);
+
+  const handleGenerateDrafts = async () => {
+    if (!campaign || !canManage || generatingDrafts) return;
+    setGeneratingDrafts(true);
+    const res = await generateCampaignDraftsAction(campaign.id);
+    setGeneratingDrafts(false);
+    if (res.ok) {
+      toast.success('AI email drafts generated for campaign leads.');
+      await loadDetail();
+    } else {
+      toast.error(res.error ?? 'Could not generate AI drafts.');
+    }
+  };
 
   const loadDetail = useCallback(async () => {
     if (!campaignId) return;
@@ -180,6 +197,25 @@ export default function CampaignDetailPage() {
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Refresh
           </Button>
+          {canManage && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              loading={generatingDrafts}
+              onClick={() => void handleGenerateDrafts()}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[#3525CD]" aria-hidden="true" />
+              Generate AI Drafts
+            </Button>
+          )}
+          <Link
+            href="/email-studio"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#E3E0F4] bg-white px-3 py-1.5 text-xs font-medium text-[#1B1B24] hover:bg-[#F5F2FF]"
+          >
+            <Mail className="h-3.5 w-3.5 text-[#3525CD]" aria-hidden="true" />
+            Review Drafts
+          </Link>
           {canManage && (
             <Button
               variant={isRunning ? 'danger' : 'primary'}

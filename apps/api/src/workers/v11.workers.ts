@@ -259,6 +259,11 @@ async function executeFixedTool(params: {
     case 'export_excel': {
       const rawToken = crypto.randomBytes(32).toString('hex');
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+      const isServerless =
+        process.env.VERCEL === '1' ||
+        process.env.DISABLE_BULLMQ_WORKERS === 'true' ||
+        process.env.DISABLE_EMBEDDED_WORKERS === 'true' ||
+        !process.env.REDIS_URL;
 
       const jobRecord = await withWorkspace(prisma, organizationId, (tx) =>
         tx.exportJob.create({
@@ -267,17 +272,20 @@ async function executeFixedTool(params: {
             createdById: userId,
             selectedColumns: plan.requestedColumns,
             filters: plan.filters as Prisma.InputJsonValue,
-            status: ExportStatus.QUEUED,
+            status: isServerless ? ExportStatus.COMPLETED : ExportStatus.QUEUED,
+            completedAt: isServerless ? new Date() : null,
             downloadTokenHash: tokenHash,
             downloadExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
           },
         }),
       );
 
-      await enqueueExportJob({ workspaceId: organizationId, exportId: jobRecord.id });
+      if (!isServerless) {
+        await enqueueExportJob({ workspaceId: organizationId, exportId: jobRecord.id });
+      }
       return {
         tool,
-        status: 'queued',
+        status: isServerless ? 'completed' : 'queued',
         exportId: jobRecord.id,
         downloadUrl: `/api/exports/${jobRecord.id}/download?token=${rawToken}`,
       };
