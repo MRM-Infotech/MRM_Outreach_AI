@@ -55,9 +55,9 @@ export const envSchema = z.object({
   WORKER_URL: z.preprocess((val) => {
     if (typeof val !== 'string') return val;
     const trimmed = val.trim().replace(/\/$/, '');
-    if (!trimmed) return trimmed;
+    if (!trimmed) return undefined;
     return /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
-  }, z.string().url('WORKER_URL must be a valid URL or host:port')),
+  }, z.string().url('WORKER_URL must be a valid URL or host:port').optional()),
   INTERNAL_WORKER_SECRET: optionalNonEmptyString,
   CORS_ORIGINS: optionalNonEmptyString,
   EXPORT_STORAGE_DIR: optionalNonEmptyString,
