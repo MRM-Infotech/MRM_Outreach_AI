@@ -1,4 +1,5 @@
 import type { MeasuredAuditOutput } from '../../modules/website-audit/real-auditor.util';
+import { callGeminiGenerateContent } from './gemini-http.util';
 
 export interface InlineEmailInput {
   businessName: string;
@@ -33,20 +34,13 @@ Extra Guide: ${input.aiPromptGuide || 'Offer a quick 10-minute walkthrough of fi
 
 Return ONLY valid JSON: { "subject": "...", "body": "..." }`;
 
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.4 },
-        }),
+      const res = await callGeminiGenerateContent({
+        apiKey,
+        prompt,
+        temperature: 0.4,
       });
       if (res.ok) {
-        const data = (await res.json()) as any;
-        const text: string =
-          data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? '').join('\n') ?? '';
-        const match = text.match(/\{[\s\S]*\}/);
+        const match = res.text.match(/\{[\s\S]*\}/);
         if (match) {
           const parsed = JSON.parse(match[0]);
           if (parsed?.subject && parsed?.body) {
@@ -54,7 +48,7 @@ Return ONLY valid JSON: { "subject": "...", "body": "..." }`;
               subject: String(parsed.subject).slice(0, 180),
               body: String(parsed.body),
               provider: 'gemini',
-              model: 'gemini-2.5-flash',
+              model: res.model,
             };
           }
         }

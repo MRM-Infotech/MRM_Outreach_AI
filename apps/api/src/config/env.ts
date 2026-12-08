@@ -41,7 +41,7 @@ export const envSchema = z.object({
   ),
   LLM_MODEL: z.preprocess(
     (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
-    z.string().trim().min(1).default('gemini-2.5-flash'),
+    z.string().trim().min(1).default('gemini-3-flash-preview'),
   ),
   AWS_ACCESS_KEY_ID: optionalNonEmptyString,
   AWS_SECRET_ACCESS_KEY: optionalNonEmptyString,

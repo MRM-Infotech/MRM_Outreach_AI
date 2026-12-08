@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { callGeminiGenerateContent } from '../../common/utils/gemini-http.util';
 import { decryptSecret, encryptSecret } from '../../common/utils/crypto.util';
 
 export const ALLOWED_SECRET_KEYS = [
@@ -108,17 +109,16 @@ export class IntegrationsService {
         };
       }
       if (keyName === 'GEMINI_API_KEY') {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(val)}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply with OK' }] }] }),
-          },
-        );
+        const res = await callGeminiGenerateContent({
+          apiKey: val,
+          prompt: 'Reply with OK',
+          maxOutputTokens: 16,
+        });
         return {
           ok: res.ok,
-          message: res.ok ? 'Gemini API connected!' : `Gemini returned HTTP ${res.status}`,
+          message: res.ok
+            ? `Gemini API connected (${res.model})!`
+            : `Gemini returned HTTP ${res.status}`,
         };
       }
       if (keyName === 'GOOGLE_SHEETS_WEBHOOK_URL') {

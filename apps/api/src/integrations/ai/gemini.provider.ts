@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { callGeminiGenerateContent } from '../../common/utils/gemini-http.util';
 import { IAiProvider, AiAnalysisInput, AiAnalysisOutput } from './ai-provider.interface';
 
 @Injectable()
@@ -23,17 +24,11 @@ export class GeminiProvider implements IAiProvider {
     }
 
     try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.3 },
-          }),
-        },
-      );
+      const res = await callGeminiGenerateContent({
+        apiKey,
+        prompt,
+        temperature: 0.3,
+      });
       if (res.status === 429) {
         this.logger.warn('Gemini API rate limit (429) reached; falling back gracefully.');
         return null;
@@ -42,8 +37,7 @@ export class GeminiProvider implements IAiProvider {
         this.logger.warn(`Gemini API returned HTTP ${res.status}; falling back gracefully.`);
         return null;
       }
-      const data = (await res.json().catch(() => null)) as any;
-      return data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
+      return res.text || null;
     } catch (err) {
       this.logger.warn(
         `Gemini API request failed (${err instanceof Error ? err.message : 'unknown'}); falling back gracefully.`,

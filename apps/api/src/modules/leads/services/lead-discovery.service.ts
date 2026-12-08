@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { LeadStatus } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { callGeminiGenerateContent } from '../../../common/utils/gemini-http.util';
 import { IntegrationsService } from '../../integrations/integrations.service';
 import { runPlacesGridDiscovery } from '../../../adapters/placesSearch.adapter';
 import { runRealWebsiteAudit } from '../../website-audit/real-auditor.util';
@@ -152,25 +153,20 @@ Use Google Search to verify real businesses. Return ONLY a valid JSON array (no 
   "address": "string or null"
 }`;
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: searchPrompt }] }],
-        tools: [{ google_search: {} }],
-        generationConfig: { temperature: 0.2 },
-      }),
+    const geminiRes = await callGeminiGenerateContent({
+      apiKey,
+      prompt: searchPrompt,
+      useGoogleSearch: true,
+      temperature: 0.2,
     });
 
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      throw new BadRequestException(`Gemini discovery failed (${res.status}): ${errText.slice(0, 160)}`);
+    if (!geminiRes.ok) {
+      throw new BadRequestException(
+        `Gemini discovery failed (${geminiRes.status}): ${(geminiRes.errorBody ?? '').slice(0, 160)}`,
+      );
     }
 
-    const payload = (await res.json()) as any;
-    const rawText: string =
-      payload?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? '').join('\n') ?? '[]';
+    const rawText = geminiRes.text || '[]';
     const jsonMatch = rawText.match(/\[[\s\S]*\]/);
     if (!jsonMatch) {
       throw new BadRequestException('Could not extract structured leads from Gemini response.');

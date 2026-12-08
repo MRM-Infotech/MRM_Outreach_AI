@@ -28,7 +28,7 @@ export class GeminiPlannerAdapter implements LlmPlannerAdapter {
 
   constructor(config?: { apiKey?: string; model?: string }) {
     this.apiKey = config?.apiKey ?? process.env.GEMINI_API_KEY ?? '';
-    this.model = config?.model ?? process.env.LLM_MODEL ?? 'gemini-2.5-flash';
+    this.model = config?.model ?? process.env.LLM_MODEL ?? 'gemini-3-flash-preview';
   }
 
   async parsePromptToJson(
@@ -107,7 +107,7 @@ export function createConfiguredLlmPlanner(): LlmPlannerAdapter {
     default:
       return new GeminiPlannerAdapter({
         apiKey: process.env.GEMINI_API_KEY,
-        model: process.env.LLM_MODEL ?? 'gemini-2.5-flash',
+        model: process.env.LLM_MODEL ?? 'gemini-3-flash-preview',
       });
   }
 }

@@ -20,6 +20,7 @@ import {
 interface PendingOtpEntry {
   otp: string;
   expiresAt: number;
+  lastSentAt: number;
   userId: string;
   organizationId: string;
 }
@@ -37,7 +38,8 @@ export class AuthService {
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     this.otpStore.set(email.trim().toLowerCase(), {
       otp,
-      expiresAt: Date.now() + 60_000,
+      expiresAt: Date.now() + 5 * 60_000,
+      lastSentAt: Date.now(),
       userId,
       organizationId,
     });
@@ -266,6 +268,10 @@ export class AuthService {
   async resendOtp(dto: ResendOtpDto) {
     const email = dto.email.trim().toLowerCase();
     const existing = this.otpStore.get(email);
+    if (existing && Date.now() - existing.lastSentAt < 60_000) {
+      const waitSec = Math.ceil((60_000 - (Date.now() - existing.lastSentAt)) / 1000);
+      throw new BadRequestException(`Please wait ${waitSec} seconds before requesting a new OTP.`);
+    }
 
     let userId = existing?.userId;
     let organizationId = existing?.organizationId;

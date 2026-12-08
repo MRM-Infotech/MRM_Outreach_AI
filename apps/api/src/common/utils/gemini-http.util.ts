@@ -1,0 +1,101 @@
+export interface GeminiGenerateOptions {
+  apiKey: string;
+  prompt: string;
+  useGoogleSearch?: boolean;
+  temperature?: number;
+  maxOutputTokens?: number;
+  preferredModel?: string;
+}
+
+export interface GeminiGenerateResult {
+  ok: boolean;
+  status: number;
+  model: string;
+  text: string;
+  errorBody?: string;
+}
+
+const DEFAULT_MODEL_CANDIDATES = [
+  'gemini-3-flash-preview',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+];
+
+export function resolveGeminiModelCandidates(preferredModel?: string): string[] {
+  const configured =
+    preferredModel?.trim() ||
+    process.env.GEMINI_MODEL?.trim() ||
+    process.env.LLM_MODEL?.trim();
+
+  return Array.from(
+    new Set(
+      [configured, ...DEFAULT_MODEL_CANDIDATES].filter(
+        (m): m is string => Boolean(m && m.length > 0),
+      ),
+    ),
+  );
+}
+
+/**
+ * Calls Gemini generateContent with automatic fallback when a model ID returns 404
+ * (e.g. deprecated models on newer Gemini API keys).
+ */
+export async function callGeminiGenerateContent(
+  opts: GeminiGenerateOptions,
+): Promise<GeminiGenerateResult> {
+  const models = resolveGeminiModelCandidates(opts.preferredModel);
+  let lastStatus = 500;
+  let lastError = 'Gemini request failed';
+  let lastModel = models[0];
+
+  for (const model of models) {
+    lastModel = model;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model,
+    )}:generateContent?key=${encodeURIComponent(opts.apiKey)}`;
+
+    const body: Record<string, unknown> = {
+      contents: [{ parts: [{ text: opts.prompt }] }],
+      generationConfig: {
+        temperature: opts.temperature ?? 0.2,
+        ...(opts.maxOutputTokens ? { maxOutputTokens: opts.maxOutputTokens } : {}),
+      },
+    };
+    if (opts.useGoogleSearch) {
+      body.tools = [{ google_search: {} }];
+    }
+
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    if (res.ok) {
+      const payload = (await res.json().catch(() => null)) as any;
+      const text: string =
+        payload?.candidates?.[0]?.content?.parts
+          ?.map((p: any) => p.text ?? '')
+          .join('\n')
+          .trim() ?? '';
+      return { ok: true, status: res.status, model, text };
+    }
+
+    lastStatus = res.status;
+    lastError = await res.text().catch(() => '');
+
+    // Retry next candidate only when the model itself is unavailable (404)
+    if (res.status !== 404) {
+      break;
+    }
+  }
+
+  return {
+    ok: false,
+    status: lastStatus,
+    model: lastModel,
+    text: '',
+    errorBody: lastError,
+  };
+}

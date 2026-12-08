@@ -11,6 +11,7 @@ import { IntegrationsService } from '../integrations/integrations.service';
 import { ProExportService } from './services/pro-export.service';
 import { LeadStatus, Prisma, UserRole, VerificationStatus } from '@prisma/client';
 import { maskEmailAddress } from '../../common/utils/permissions.util';
+import { callGeminiGenerateContent } from '../../common/utils/gemini-http.util';
 import { generateLeadsXlsxBuffer } from './services/xlsx-export.service';
 import ExcelJS from 'exceljs';
 import { CreateLeadDto } from './dto/create-lead.dto';
@@ -1048,29 +1049,14 @@ export class LeadsService {
 
       if (geminiKey) {
         try {
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [
-                  {
-                    parts: [
-                      {
-                        text: `Write ONE short, natural B2B cold-email opening sentence (max 22 words, no quotes) for "${lead.businessName}" (${lead.businessCategory || 'Local Business'} in ${lead.location || 'their city'}). Website: ${lead.website || 'None'}. Tech: ${tech || 'Unknown'}.`,
-                      },
-                    ],
-                  },
-                ],
-                generationConfig: { temperature: 0.4, maxOutputTokens: 60 },
-              }),
-            },
-          );
-          if (res.ok) {
-            const json = (await res.json()) as any;
-            const text = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-            if (text && text.length > 10) icebreaker = text.replace(/^["']|["']$/g, '');
+          const geminiRes = await callGeminiGenerateContent({
+            apiKey: geminiKey,
+            prompt: `Write ONE short, natural B2B cold-email opening sentence (max 22 words, no quotes) for "${lead.businessName}" (${lead.businessCategory || 'Local Business'} in ${lead.location || 'their city'}). Website: ${lead.website || 'None'}. Tech: ${tech || 'Unknown'}.`,
+            temperature: 0.4,
+            maxOutputTokens: 60,
+          });
+          if (geminiRes.ok && geminiRes.text.length > 10) {
+            icebreaker = geminiRes.text.replace(/^["']|["']$/g, '');
           }
         } catch {
           // keep deterministic fallback

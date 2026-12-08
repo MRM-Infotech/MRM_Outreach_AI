@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { LeadStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { callGeminiGenerateContent } from '../../../common/utils/gemini-http.util';
 import { IntegrationsService } from '../../integrations/integrations.service';
 import { DeepCrawlerService } from './deep-crawler.service';
 import {
@@ -139,23 +140,18 @@ export class BatchScraperService {
 Return ONLY a valid JSON array (no markdown):
 [{"businessName":"string","email":"string|null","phone":"string|null","website":"string|null","address":"string|null"}]`;
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: queryPrompt }] }],
-        tools: [{ google_search: {} }],
-        generationConfig: { temperature: 0.2 },
-      }),
+    const geminiRes = await callGeminiGenerateContent({
+      apiKey,
+      prompt: queryPrompt,
+      useGoogleSearch: true,
+      temperature: 0.2,
     });
-    if (!res.ok) {
-      const txt = await res.text().catch(() => '');
-      throw new Error(`Gemini search failed (${res.status}): ${txt.slice(0, 120)}`);
+    if (!geminiRes.ok) {
+      throw new Error(
+        `Gemini search failed (${geminiRes.status}): ${(geminiRes.errorBody ?? '').slice(0, 120)}`,
+      );
     }
-    const payload = (await res.json()) as any;
-    const rawText: string =
-      payload?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? '').join('\n') ?? '[]';
+    const rawText = geminiRes.text || '[]';
     const match = rawText.match(/\[[\s\S]*\]/);
     if (!match) return [];
     const arr = JSON.parse(match[0]);
