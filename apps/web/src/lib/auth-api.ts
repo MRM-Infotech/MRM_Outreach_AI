@@ -63,7 +63,15 @@ export async function getMe(): Promise<AuthProfile> {
 /**
  * Auth sessions rely strictly on HttpOnly cookies; never persist tokens or user profiles in storage.
  */
-export function saveAuthSession(): void {
+export function getStoredUser(): User | null {
+  return null;
+}
+
+export function getStoredOrg(): Organization | null {
+  return null;
+}
+
+export function saveAuthSession(_session?: unknown): void {
   clearAuthSession();
 }
 

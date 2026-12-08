@@ -37,6 +37,7 @@
 
 ## Verification Results
 
-- `npm.cmd --workspace=apps/api run test`: **Passed** (2 test files, 9/9 tests passed in `src/app.controller.spec.ts` and `test/security.spec.ts`).
-- `npm.cmd --workspace=apps/api run typecheck`: Failed due to pre-existing workspace `@prisma/client` type resolution & `test/security.spec.ts` module resolution in `tsc --noEmit` (Vitest runtime resolution passes).
-- `npm.cmd --workspace=apps/web run typecheck`: Failed due to pre-existing missing `@/components/ui/FormField` and test assertion type declarations in `apps/web`.
+- `npm.cmd --workspace=apps/api run typecheck`: **Passed (exit code 0)**
+- `npm.cmd --workspace=apps/api run test`: **Passed (exit code 0)** — 2 test files, 9/9 tests passed (`src/app.controller.spec.ts` and `test/security.spec.ts`).
+- `npm.cmd --workspace=apps/api run build`: **Passed (exit code 0)**
+- `npm.cmd --workspace=apps/web run typecheck`: **Passed (exit code 0)**
