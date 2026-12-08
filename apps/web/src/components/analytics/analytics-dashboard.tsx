@@ -1,420 +1,403 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { BarChart3, RefreshCw, Table2 } from 'lucide-react';
 import {
-  fetchAnalyticsData,
-  AnalyticsData,
-} from '@/lib/analytics-api';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+  campaignsListSchema,
+  leadsListResponseSchema,
+  usageSummarySchema,
+  type CampaignRecord,
+  type LeadRecord,
+  type UsageSummary,
+} from '@/contracts';
+import { apiRequest } from '@/lib/api-client';
+import { useCan } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import {
-  Users,
-  Send,
-  Eye,
-  MessageSquare,
-  Sparkles,
-  RefreshCw,
-  TrendingUp,
-  Cpu,
-  MailCheck,
-  CheckCircle2,
-  DollarSign,
-  AlertCircle,
-  Clock,
-} from 'lucide-react';
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  Cell,
-  PieChart,
-  Pie,
-} from 'recharts';
+import { ErrorState, LoadingSkeleton, StatusChip } from '@/components/ui/StatePanels';
 
 export function AnalyticsDashboard() {
-  const [data, setData] = useState<AnalyticsData | null>(null);
+  const canReadUsage = useCan('usage:read');
+
+  const [leads, setLeads] = useState<LeadRecord[]>([]);
+  const [totalLeads, setTotalLeads] = useState(0);
+  const [campaigns, setCampaigns] = useState<CampaignRecord[]>([]);
+  const [usage, setUsage] = useState<UsageSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [requestId, setRequestId] = useState<string | null>(null);
+  const [showTablesOnly, setShowTablesOnly] = useState(false);
 
-  const loadData = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await fetchAnalyticsData();
-      setData(res);
-    } catch (err: any) {
-      setError(err.message || 'Failed to load analytics.');
-    } finally {
-      setLoading(false);
+  const loadAnalytics = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+
+    const [leadsRes, campsRes, usageRes] = await Promise.all([
+      apiRequest('/leads?limit=100', { method: 'GET', schema: leadsListResponseSchema }),
+      apiRequest('/campaigns', { method: 'GET', schema: campaignsListSchema }),
+      canReadUsage
+        ? apiRequest('/usage/analytics', { method: 'GET', schema: usageSummarySchema, maxGetRetries: 0 })
+        : Promise.resolve(null),
+    ]);
+
+    if (leadsRes.ok && leadsRes.data) {
+      setLeads(leadsRes.data.data);
+      setTotalLeads(leadsRes.data.meta.total);
+    } else if (!leadsRes.ok) {
+      setError(leadsRes.error);
+      setRequestId(leadsRes.requestId);
     }
-  };
+
+    if (campsRes.ok && campsRes.data) {
+      setCampaigns(campsRes.data);
+    }
+    if (usageRes && usageRes.ok && usageRes.data) {
+      setUsage(usageRes.data);
+    }
+    setLoading(false);
+  }, [canReadUsage]);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    void loadAnalytics();
+  }, [loadAnalytics]);
 
-  if (loading && !data) {
-    return (
-      <div className="flex h-96 flex-col items-center justify-center gap-3">
-        <RefreshCw className="h-8 w-8 animate-spin text-primary" />
-        <p className="text-sm text-muted-foreground">Compiling deep outreach telemetry & AI costs...</p>
-      </div>
-    );
+  const metrics = useMemo(() => {
+    const validEmails = leads.filter((l) => l.emailStatus === 'VALID').length;
+    const riskyEmails = leads.filter((l) => l.emailStatus === 'RISKY').length;
+    const invalidEmails = leads.filter((l) => l.emailStatus === 'INVALID').length;
+    const unknownEmails = leads.length - validEmails - riskyEmails - invalidEmails;
+    const audited = leads.filter((l) => l.websiteAudits.length > 0).length;
+    const contacted = leads.filter((l) =>
+      ['CONTACTED', 'REPLIED', 'CONVERTED'].includes(l.status ?? ''),
+    ).length;
+    const replied = leads.filter((l) => ['REPLIED', 'CONVERTED'].includes(l.status ?? '')).length;
+
+    const websiteBreakdown = [
+      { key: 'NO_WEBSITE', label: 'No Website', count: leads.filter((l) => l.websiteClass === 'NO_WEBSITE').length },
+      { key: 'SOCIAL_ONLY', label: 'Social Only', count: leads.filter((l) => l.websiteClass === 'SOCIAL_ONLY').length },
+      { key: 'BROKEN', label: 'Broken Website', count: leads.filter((l) => l.websiteClass === 'BROKEN').length },
+      { key: 'OUTDATED', label: 'Outdated Website', count: leads.filter((l) => l.websiteClass === 'OUTDATED').length },
+      { key: 'FUNCTIONAL', label: 'Functional Website', count: leads.filter((l) => l.websiteClass === 'FUNCTIONAL').length },
+    ];
+
+    const funnel = [
+      { stage: 'Collected Leads', count: leads.length },
+      { stage: 'Valid Email Verified', count: validEmails },
+      { stage: 'AI Website Audited', count: audited },
+      { stage: 'Contacted via Campaign', count: contacted },
+      { stage: 'Replied / Converted', count: replied },
+    ];
+
+    const totalSent = campaigns.reduce((s, c) => s + c.sentCount, 0);
+    const totalDelivered = campaigns.reduce((s, c) => s + c.deliveredCount, 0);
+    const totalBounces = campaigns.reduce((s, c) => s + c.hardBounceCount, 0);
+    const totalComplaints = campaigns.reduce((s, c) => s + c.complaintCount, 0);
+
+    return {
+      validEmails,
+      riskyEmails,
+      invalidEmails,
+      unknownEmails,
+      audited,
+      contacted,
+      replied,
+      websiteBreakdown,
+      funnel,
+      totalSent,
+      totalDelivered,
+      totalBounces,
+      totalComplaints,
+    };
+  }, [leads, campaigns]);
+
+  if (loading) return <LoadingSkeleton rows={6} />;
+  if (error && leads.length === 0) {
+    return <ErrorState message={error} requestId={requestId} onRetry={loadAnalytics} />;
   }
 
-  if (error && !data) {
-    return (
-      <div className="rounded-xl border border-destructive/20 bg-destructive/10 p-6 text-center">
-        <AlertCircle className="mx-auto h-8 w-8 text-destructive" />
-        <h3 className="mt-2 text-base font-semibold text-destructive">Failed to load analytics</h3>
-        <p className="text-sm text-muted-foreground">{error}</p>
-        <Button onClick={loadData} variant="outline" className="mt-4 gap-2">
-          <RefreshCw className="h-4 w-4" /> Try Again
-        </Button>
-      </div>
-    );
-  }
-
-  const s = data?.summary;
-  const ai = data?.aiUsage;
-  const ses = data?.sesStatus;
+  const maxWebsite = Math.max(1, ...metrics.websiteBreakdown.map((w) => w.count));
+  const maxFunnel = Math.max(1, metrics.funnel[0]?.count ?? 1);
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight">Analytics & Intelligence Hub</h1>
-            <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 font-medium">
-              v1.0.0 Live
-            </Badge>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Real-time pipeline conversion rates, outbound email health, and Google Gemini token economics.
+          <h1 className="font-headline text-2xl font-bold tracking-tight text-[#1B1B24]">
+            Analytics &amp; Funnel Overview
+          </h1>
+          <p className="mt-1 text-sm text-[#464555]">
+            Live lead quality, conversion funnel, and deliverability metrics with accessible tabular alternatives for every chart.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
-            onClick={loadData}
-            variant="outline"
+            variant="secondary"
             size="sm"
-            disabled={loading}
-            className="gap-2 border-border/80"
+            onClick={() => setShowTablesOnly((v) => !v)}
           >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-            Refresh Metrics
+            <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
+            {showTablesOnly ? 'Show Charts + Tables' : 'Compact Table View'}
+          </Button>
+          <Button variant="secondary" size="sm" onClick={loadAnalytics}>
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Refresh
           </Button>
         </div>
       </div>
 
-      {/* Cloud Dispatch & SES Infrastructure Status Banner */}
-      <div className="rounded-xl border border-blue-500/20 bg-gradient-to-r from-blue-500/5 via-indigo-500/5 to-slate-900/40 p-4 backdrop-blur-sm">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="rounded-lg bg-blue-500/10 p-2 text-blue-500">
-              <MailCheck className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold">Amazon SES Production Dispatcher</span>
-                {ses?.configured ? (
-                  <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-xs">
-                    AWS Production Active
-                  </Badge>
-                ) : (
-                  <Badge variant="outline" className="bg-amber-500/10 text-amber-600 border-amber-500/30 text-xs">
-                    Sandbox / Simulated Safe Mode
-                  </Badge>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">{ses?.message}</p>
-            </div>
-          </div>
-          {ses?.max24HourSend ? (
-            <div className="flex items-center gap-4 text-xs">
-              <div className="bg-background/80 px-3 py-1.5 rounded-md border text-muted-foreground">
-                24h Quota: <strong className="text-foreground">{ses.max24HourSend.toLocaleString()}</strong>
-              </div>
-              <div className="bg-background/80 px-3 py-1.5 rounded-md border text-muted-foreground">
-                Sent 24h: <strong className="text-foreground">{(ses.sentLast24Hours || 0).toLocaleString()}</strong>
-              </div>
-            </div>
-          ) : (
-            <div className="text-xs text-muted-foreground flex items-center gap-1.5">
-              <Clock className="h-3.5 w-3.5 text-muted-foreground" /> Ready for cold campaigns
-            </div>
-          )}
+      {/* Primary KPI Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border border-[#E3E0F4] bg-white p-4">
+          <p className="text-xs font-medium text-[#464555]">Total Leads</p>
+          <p className="mt-1 font-headline text-2xl font-bold text-[#1B1B24]">{totalLeads}</p>
+          <p className="mt-1 text-xs text-[#464555]">
+            {metrics.validEmails} valid emails in sample
+          </p>
+        </div>
+        <div className="rounded-xl border border-[#E3E0F4] bg-white p-4">
+          <p className="text-xs font-medium text-[#464555]">AI Audited Leads</p>
+          <p className="mt-1 font-headline text-2xl font-bold text-[#3525CD]">{metrics.audited}</p>
+          <p className="mt-1 text-xs text-[#464555]">Evidence-linked website reports</p>
+        </div>
+        <div className="rounded-xl border border-[#E3E0F4] bg-white p-4">
+          <p className="text-xs font-medium text-[#464555]">Delivered Emails</p>
+          <p className="mt-1 font-headline text-2xl font-bold text-[#14532D]">
+            {metrics.totalDelivered}
+          </p>
+          <p className="mt-1 text-xs text-[#464555]">
+            of {metrics.totalSent} sent across {campaigns.length} campaigns
+          </p>
+        </div>
+        <div className="rounded-xl border border-[#E3E0F4] bg-white p-4">
+          <p className="text-xs font-medium text-[#464555]">Hard Bounces &amp; Complaints</p>
+          <p className="mt-1 font-headline text-2xl font-bold text-[#93000A]">
+            {metrics.totalBounces} / {metrics.totalComplaints}
+          </p>
+          <p className="mt-1 text-xs text-[#464555]">Bounces / spam complaints</p>
         </div>
       </div>
 
-      {/* Top Level KPIs */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="border-border/60 bg-gradient-to-b from-card to-card/50">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Total Audience
-            </CardTitle>
-            <Users className="h-4 w-4 text-blue-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{s?.totalLeads ?? 0}</div>
-            <p className="mt-1 text-xs text-muted-foreground flex items-center gap-1">
-              <TrendingUp className="h-3 w-3 text-emerald-500" />
-              <span>{s?.convertedLeads ?? 0} converted / qualified</span>
-            </p>
-          </CardContent>
-        </Card>
+      {/* Admin Usage Strip */}
+      {usage && (
+        <section className="rounded-xl border border-[#E3E0F4] bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-headline text-sm font-semibold text-[#1B1B24]">
+              Workspace Quotas &amp; Deliverability Health (Admin)
+            </h2>
+            <Link href="/settings" className="text-xs font-medium text-[#3525CD] hover:underline">
+              Manage Limits
+            </Link>
+          </div>
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+            <div className="rounded-lg border border-[#E3E0F4] bg-[#F8F7FC] p-3">
+              <span className="text-[#464555]">LLM Spend (MTD)</span>
+              <p className="mt-1 font-mono text-base font-bold text-[#1B1B24]">
+                ${usage.llmCostUsd.toFixed(2)} / ${usage.llmMonthlyCapUsd.toFixed(2)}
+              </p>
+            </div>
+            <div className="rounded-lg border border-[#E3E0F4] bg-[#F8F7FC] p-3">
+              <span className="text-[#464555]">Daily Send Quota</span>
+              <p className="mt-1 font-mono text-base font-bold text-[#1B1B24]">
+                {usage.emailsSentToday} / {usage.dailySendCap}
+              </p>
+            </div>
+            <div className="rounded-lg border border-[#E3E0F4] bg-[#F8F7FC] p-3">
+              <span className="text-[#464555]">Bounce Rate</span>
+              <p className="mt-1 font-mono text-base font-bold text-[#1B1B24]">
+                {usage.bounceRatePct.toFixed(2)}%
+              </p>
+            </div>
+            <div className="rounded-lg border border-[#E3E0F4] bg-[#F8F7FC] p-3">
+              <span className="text-[#464555]">Complaint Rate</span>
+              <p className="mt-1 font-mono text-base font-bold text-[#1B1B24]">
+                {usage.complaintRatePct.toFixed(2)}%
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
 
-        <Card className="border-border/60 bg-gradient-to-b from-card to-card/50">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Email Open Rate
-            </CardTitle>
-            <Eye className="h-4 w-4 text-indigo-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{s?.openRate ?? 0}%</div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {s?.emailsOpened ?? 0} opens of {s?.emailsSent ?? 0} dispatched
-            </p>
-          </CardContent>
-        </Card>
+      {/* Charts + Mandatory Accessible Table Alternatives */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Website Classification Chart + Table */}
+        <section className="rounded-xl border border-[#E3E0F4] bg-white p-5 space-y-4">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="h-4 w-4 text-[#3525CD]" aria-hidden="true" />
+            <h2 className="font-headline text-sm font-semibold text-[#1B1B24]">
+              Leads by Website Classification
+            </h2>
+          </div>
 
-        <Card className="border-border/60 bg-gradient-to-b from-card to-card/50">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Reply Rate
-            </CardTitle>
-            <MessageSquare className="h-4 w-4 text-emerald-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{s?.replyRate ?? 0}%</div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {s?.repliedLeads ?? 0} responses from prospects
-            </p>
-          </CardContent>
-        </Card>
+          {!showTablesOnly && (
+            <div
+              role="img"
+              aria-label={`Website classification breakdown across ${leads.length} leads`}
+              className="space-y-3"
+            >
+              {metrics.websiteBreakdown.map((item) => {
+                const widthPct = Math.round((item.count / maxWebsite) * 100);
+                return (
+                  <div key={item.key} className="space-y-1">
+                    <div className="flex justify-between text-xs">
+                      <span className="font-medium text-[#1B1B24]">{item.label}</span>
+                      <span className="font-mono text-[#464555]">{item.count}</span>
+                    </div>
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#EAE6F4]">
+                      <div
+                        className="h-full rounded-full bg-[#3525CD]"
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
-        <Card className="border-border/60 bg-gradient-to-b from-card to-card/50">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              AI Token Cost
-            </CardTitle>
-            <Sparkles className="h-4 w-4 text-purple-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">${ai?.estimatedCostUsd ?? 0}</div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {(ai?.totalTokens || 0).toLocaleString()} tokens consumed
-            </p>
-          </CardContent>
-        </Card>
+          {/* Accessible Data Table Alternative */}
+          <div className="overflow-x-auto rounded-lg border border-[#E3E0F4]">
+            <table className="min-w-full divide-y divide-[#E3E0F4] text-left text-xs">
+              <caption className="sr-only">Leads grouped by website classification</caption>
+              <thead className="bg-[#F8F7FC] text-[#464555]">
+                <tr>
+                  <th scope="col" className="px-3 py-2 font-medium">Website Class</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Leads</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Share</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E3E0F4] bg-white">
+                {metrics.websiteBreakdown.map((item) => (
+                  <tr key={item.key}>
+                    <td className="px-3 py-2 font-medium text-[#1B1B24]">{item.label}</td>
+                    <td className="px-3 py-2 font-mono text-[#1B1B24]">{item.count}</td>
+                    <td className="px-3 py-2 font-mono text-[#464555]">
+                      {leads.length > 0 ? `${Math.round((item.count / leads.length) * 100)}%` : '0%'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Conversion Funnel Chart + Table */}
+        <section className="rounded-xl border border-[#E3E0F4] bg-white p-5 space-y-4">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="h-4 w-4 text-[#3525CD]" aria-hidden="true" />
+            <h2 className="font-headline text-sm font-semibold text-[#1B1B24]">
+              Outreach Conversion Funnel
+            </h2>
+          </div>
+
+          {!showTablesOnly && (
+            <div
+              role="img"
+              aria-label="Outreach conversion funnel from collected leads to replies"
+              className="space-y-3"
+            >
+              {metrics.funnel.map((step) => {
+                const widthPct = Math.max(4, Math.round((step.count / maxFunnel) * 100));
+                return (
+                  <div key={step.stage} className="space-y-1">
+                    <div className="flex justify-between text-xs">
+                      <span className="font-medium text-[#1B1B24]">{step.stage}</span>
+                      <span className="font-mono text-[#464555]">{step.count}</span>
+                    </div>
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#EAE6F4]">
+                      <div
+                        className="h-full rounded-full bg-[#4F46E5]"
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Accessible Data Table Alternative */}
+          <div className="overflow-x-auto rounded-lg border border-[#E3E0F4]">
+            <table className="min-w-full divide-y divide-[#E3E0F4] text-left text-xs">
+              <caption className="sr-only">Outreach funnel stage counts and conversion share</caption>
+              <thead className="bg-[#F8F7FC] text-[#464555]">
+                <tr>
+                  <th scope="col" className="px-3 py-2 font-medium">Stage</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Count</th>
+                  <th scope="col" className="px-3 py-2 font-medium">% of Collected</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E3E0F4] bg-white">
+                {metrics.funnel.map((step) => (
+                  <tr key={step.stage}>
+                    <td className="px-3 py-2 font-medium text-[#1B1B24]">{step.stage}</td>
+                    <td className="px-3 py-2 font-mono text-[#1B1B24]">{step.count}</td>
+                    <td className="px-3 py-2 font-mono text-[#464555]">
+                      {leads.length > 0 ? `${Math.round((step.count / leads.length) * 100)}%` : '0%'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
 
-      {/* Charts Section: Conversion Funnel & Delivery Breakdown */}
-      <div className="grid gap-6 md:grid-cols-2">
-        {/* Pipeline Funnel */}
-        <Card className="border-border/60">
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-primary" />
-              Lead Conversion Funnel
-            </CardTitle>
-            <CardDescription>
-              Prospect progression from cold ingestion to opportunity closing
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={data?.funnelData || []}
-                layout="vertical"
-                margin={{ top: 10, right: 30, left: 60, bottom: 10 }}
-              >
-                <XAxis type="number" stroke="#888888" fontSize={11} />
-                <YAxis
-                  type="category"
-                  dataKey="stage"
-                  stroke="#888888"
-                  fontSize={11}
-                  tickLine={false}
-                />
-                <Tooltip
-                  formatter={(value: any) => [`${value} Leads`, 'Volume']}
-                  contentStyle={{
-                    backgroundColor: '#0f172a',
-                    border: '1px solid #1e293b',
-                    borderRadius: '8px',
-                    fontSize: '12px',
-                  }}
-                />
-                <Bar dataKey="count" radius={[0, 4, 4, 0]}>
-                  {(data?.funnelData || []).map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.fill || '#3b82f6'} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
+      {/* Campaign Summary Table */}
+      <section className="rounded-xl border border-[#E3E0F4] bg-white p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-headline text-sm font-semibold text-[#1B1B24]">
+            Recent Campaign Performance
+          </h2>
+          <Link href="/campaigns" className="text-xs font-medium text-[#3525CD] hover:underline">
+            All Campaigns
+          </Link>
+        </div>
 
-        {/* Email Delivery Breakdown */}
-        <Card className="border-border/60">
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <Send className="h-4 w-4 text-primary" />
-              Delivery & Engagement Distribution
-            </CardTitle>
-            <CardDescription>
-              Telemetry status breakdown of outbound cold email sequences
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex h-72 items-center justify-center">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={data?.deliveryBreakdown || []}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={85}
-                  paddingAngle={4}
-                  dataKey="value"
-                >
-                  {(data?.deliveryBreakdown || []).map((entry, index) => (
-                    <Cell key={`cell-pie-${index}`} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  formatter={(value: any, name: any) => [`${value} Events`, name]}
-                  contentStyle={{
-                    backgroundColor: '#0f172a',
-                    border: '1px solid #1e293b',
-                    borderRadius: '8px',
-                    fontSize: '12px',
-                  }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-            <div className="flex flex-col gap-2 pl-4 text-xs">
-              {(data?.deliveryBreakdown || []).map((item) => (
-                <div key={item.name} className="flex items-center gap-2">
-                  <div
-                    className="h-2.5 w-2.5 rounded-full"
-                    style={{ backgroundColor: item.color }}
-                  />
-                  <span className="text-muted-foreground">{item.name}:</span>
-                  <strong className="text-foreground">{item.value}</strong>
-                </div>
+        <div className="overflow-x-auto rounded-lg border border-[#E3E0F4]">
+          <table className="min-w-full divide-y divide-[#E3E0F4] text-left text-xs">
+            <thead className="bg-[#F8F7FC] text-[#464555]">
+              <tr>
+                <th scope="col" className="px-3.5 py-2.5 font-medium">Campaign</th>
+                <th scope="col" className="px-3.5 py-2.5 font-medium">Status</th>
+                <th scope="col" className="px-3.5 py-2.5 font-medium">Sent</th>
+                <th scope="col" className="px-3.5 py-2.5 font-medium">Delivered</th>
+                <th scope="col" className="px-3.5 py-2.5 font-medium">Bounces</th>
+                <th scope="col" className="px-3.5 py-2.5 font-medium">Complaints</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E3E0F4] bg-white">
+              {campaigns.map((camp) => (
+                <tr key={camp.id}>
+                  <td className="px-3.5 py-2.5 font-medium text-[#1B1B24]">
+                    <Link
+                      href={`/campaigns/${encodeURIComponent(camp.id)}`}
+                      className="hover:text-[#3525CD] hover:underline"
+                    >
+                      {camp.name}
+                    </Link>
+                  </td>
+                  <td className="px-3.5 py-2.5">
+                    <StatusChip
+                      tone={
+                        camp.status === 'RUNNING' || camp.status === 'ACTIVE'
+                          ? 'success'
+                          : camp.status === 'PAUSED'
+                            ? 'warning'
+                            : 'info'
+                      }
+                      label={camp.status}
+                    />
+                  </td>
+                  <td className="px-3.5 py-2.5 font-mono">{camp.sentCount}</td>
+                  <td className="px-3.5 py-2.5 font-mono text-[#14532D]">{camp.deliveredCount}</td>
+                  <td className="px-3.5 py-2.5 font-mono text-[#93000A]">{camp.hardBounceCount}</td>
+                  <td className="px-3.5 py-2.5 font-mono text-[#93000A]">{camp.complaintCount}</td>
+                </tr>
               ))}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* AI Token Economics & Campaign Performance Table */}
-      <div className="grid gap-6 md:grid-cols-3">
-        {/* AI Unit Economics Card */}
-        <Card className="border-border/60 bg-gradient-to-br from-card via-card to-purple-950/10">
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <Cpu className="h-4 w-4 text-purple-400" />
-              AI Intelligence Economics
-            </CardTitle>
-            <CardDescription>Google Gemini 2.0 Flash unit costs</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="rounded-lg border border-purple-500/20 bg-purple-500/5 p-3">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>Avg Cost / Analyzed Lead</span>
-                <DollarSign className="h-3.5 w-3.5 text-purple-400" />
-              </div>
-              <div className="text-xl font-bold text-foreground mt-1">
-                ${ai?.avgCostPerLeadUsd?.toFixed(4) || '0.0000'}
-              </div>
-            </div>
-
-            <div className="space-y-2 text-xs">
-              <div className="flex justify-between py-1 border-b border-border/40">
-                <span className="text-muted-foreground">Total Audits Ran</span>
-                <span className="font-semibold">{ai?.totalAudits || 0}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-border/40">
-                <span className="text-muted-foreground">Deep Business Analyses</span>
-                <span className="font-semibold">{ai?.totalAnalyses || 0}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-border/40">
-                <span className="text-muted-foreground">Prompt (Input) Tokens</span>
-                <span className="font-mono">{ai?.promptTokens?.toLocaleString() || 0}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-border/40">
-                <span className="text-muted-foreground">Completion (Output) Tokens</span>
-                <span className="font-mono">{ai?.completionTokens?.toLocaleString() || 0}</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span className="text-muted-foreground">Overall Incurred Cost</span>
-                <span className="font-bold text-emerald-500">${ai?.estimatedCostUsd || '0.0000'}</span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Campaign Performance Table */}
-        <Card className="border-border/60 md:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <Send className="h-4 w-4 text-primary" />
-              Campaign Performance Leaderboard
-            </CardTitle>
-            <CardDescription>
-              Conversion efficiency across recent cold outreach campaigns
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {(!data?.campaignPerformance || data.campaignPerformance.length === 0) ? (
-              <div className="flex h-48 flex-col items-center justify-center text-center text-sm text-muted-foreground">
-                <MailCheck className="h-8 w-8 text-muted-foreground/40 mb-2" />
-                <p>No active campaigns launched yet.</p>
-                <p className="text-xs mt-1">Draft and send campaigns from Email Studio to see live metrics.</p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-border text-muted-foreground text-left">
-                      <th className="pb-2 font-medium">Campaign Name</th>
-                      <th className="pb-2 font-medium">Status</th>
-                      <th className="pb-2 font-medium text-right">Sent</th>
-                      <th className="pb-2 font-medium text-right">Open Rate</th>
-                      <th className="pb-2 font-medium text-right">Reply Rate</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/40">
-                    {data.campaignPerformance.map((c) => (
-                      <tr key={c.id} className="hover:bg-muted/30">
-                        <td className="py-2.5 font-medium text-foreground">{c.name}</td>
-                        <td className="py-2.5">
-                          <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                            {c.status}
-                          </Badge>
-                        </td>
-                        <td className="py-2.5 text-right font-mono">{c.sent}</td>
-                        <td className="py-2.5 text-right font-mono text-blue-400">{c.openRate}%</td>
-                        <td className="py-2.5 text-right font-mono text-emerald-400">{c.replyRate}%</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }

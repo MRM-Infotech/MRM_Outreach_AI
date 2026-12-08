@@ -814,6 +814,23 @@ export const handlers = [
     return HttpResponse.json({ run: agentRunsStore.find((r) => r.id === params.runId) });
   }),
 
+  http.post(`${API}/agent/:runId/clarify`, async ({ params, request }) => {
+    const guard = requireRole(['ADMIN', 'MANAGER']);
+    if (guard) return guard;
+    const body = (await request.json().catch(() => ({}))) as { answer?: string };
+    agentRunsStore = agentRunsStore.map((r) =>
+      r.id === params.runId
+        ? {
+            ...r,
+            prompt: `${r.prompt} (${body.answer ?? 'Clarified'})`,
+            status: 'AWAITING_APPROVAL' as const,
+            clarifyingQuestion: null,
+          }
+        : r,
+    );
+    return HttpResponse.json({ run: agentRunsStore.find((r) => r.id === params.runId) });
+  }),
+
   // Admin: Jobs, Activity Log, Usage, API Keys, Workspace Settings
   http.get(`${API}/jobs`, () => {
     const guard = requireRole(['ADMIN']);
