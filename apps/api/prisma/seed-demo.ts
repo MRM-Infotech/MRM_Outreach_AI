@@ -72,6 +72,36 @@ async function seedDemo() {
     },
   });
 
+  // Also seed Developer Mahin admin account
+  const mahinEmail = 'developermdmahin@gmail.com';
+  const mahinPasswordHash = hashPassword('12345678Aa');
+  const mahinUser = await prisma.user.upsert({
+    where: { email: mahinEmail },
+    update: { name: 'Developer Mahin', passwordHash: mahinPasswordHash, isActive: true },
+    create: {
+      email: mahinEmail,
+      passwordHash: mahinPasswordHash,
+      name: 'Developer Mahin',
+      emailVerifiedAt: new Date(),
+      isActive: true,
+    },
+  });
+
+  await prisma.membership.upsert({
+    where: {
+      organizationId_userId: {
+        organizationId: organization.id,
+        userId: mahinUser.id,
+      },
+    },
+    update: { role: UserRole.OWNER },
+    create: {
+      organizationId: organization.id,
+      userId: mahinUser.id,
+      role: UserRole.OWNER,
+    },
+  });
+
   const now = new Date();
   const checkedIso = now.toISOString();
 
