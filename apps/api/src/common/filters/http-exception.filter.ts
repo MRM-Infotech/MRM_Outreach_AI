@@ -32,10 +32,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
         : 'Request failed';
 
     const errorName = exception instanceof Error ? exception.name : 'UnknownError';
+    const errorMsg = exception instanceof Error ? exception.message : String(exception);
     const safeSummary =
       exception instanceof HttpException && !isServerError
         ? JSON.stringify(clientError)
-        : errorName;
+        : `${errorName}: ${errorMsg}`;
 
     this.logger.error(`[API_ERROR] ${request.method} ${request.url} -> ${status} (${safeSummary})`);
 

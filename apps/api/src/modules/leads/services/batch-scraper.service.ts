@@ -169,24 +169,31 @@ Return ONLY a valid JSON array (no markdown):
     let provider = 'none';
     let candidates: RawCandidate[] = [];
 
-    if (serperKey) {
-      provider = 'serper_maps';
-      candidates = await this.fetchFromSerperMaps(query, serperKey, limit);
-    } else if (placesKey) {
-      provider = 'google_places';
-      candidates = await this.fetchFromGooglePlaces(query, placesKey, limit);
-    } else if (geminiKey) {
-      provider = 'gemini_grounding';
-      candidates = await this.fetchFromGemini(
-        dto.niche,
-        dto.queryLocation,
-        dto.prompt,
-        geminiKey,
-        limit,
-      );
-    } else {
+    try {
+      if (serperKey) {
+        provider = 'serper_maps';
+        candidates = await this.fetchFromSerperMaps(query, serperKey, limit);
+      } else if (placesKey) {
+        provider = 'google_places';
+        candidates = await this.fetchFromGooglePlaces(query, placesKey, limit);
+      } else if (geminiKey) {
+        provider = 'gemini_grounding';
+        candidates = await this.fetchFromGemini(
+          dto.niche,
+          dto.queryLocation,
+          dto.prompt,
+          geminiKey,
+          limit,
+        );
+      } else {
+        throw new BadRequestException(
+          'No discovery API key found. Add SERPER_API_KEY, GOOGLE_PLACES_API_KEY, or GEMINI_API_KEY in Settings -> API Key Vault.',
+        );
+      }
+    } catch (err) {
+      if (err instanceof BadRequestException) throw err;
       throw new BadRequestException(
-        'No discovery API key found. Add SERPER_API_KEY, GOOGLE_PLACES_API_KEY, or GEMINI_API_KEY in Settings -> API Key Vault.',
+        `Area scrape chunk failed: ${err instanceof Error ? err.message : 'Upstream provider error'}`,
       );
     }
 

@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
+import * as crypto from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { UpdateStudioDraftDto, SendTestEmailDto, RegenerateDraftDto } from './dto/email-draft.dto';
 import { decryptPassword } from '../../common/utils/crypto.util';
@@ -175,6 +176,54 @@ export class EmailDraftsService {
         },
       },
     });
+  }
+
+  async generateForLead(leadId: string, orgId?: string) {
+    const organizationId = await this.resolveOrgId(orgId);
+    const lead = await this.prisma.withWorkspace(organizationId, (tx) =>
+      tx.lead.findFirst({
+        where: { id: leadId, organizationId, deletedAt: null },
+        include: { websiteAudits: { orderBy: { createdAt: 'desc' }, take: 1 } },
+      }),
+    );
+    if (!lead) {
+      throw new NotFoundException(`Lead "${leadId}" not found`);
+    }
+
+    const auditSummary =
+      lead.websiteAudits?.[0]?.cleanedContentSummary || lead.aiSummary || undefined;
+    const generated = await generateInlineOutreachEmail({
+      businessName: lead.businessName,
+      businessCategory: lead.businessCategory,
+      location: lead.location || lead.city,
+      website: lead.website,
+      auditSummary,
+    });
+
+    const fromEmail =
+      process.env.SMTP_USER || process.env.MAIL_USER || 'outreach@mrminfotech.com';
+    const toEmail = lead.businessEmail || `pending-${lead.id.slice(0, 6)}@no-email.local`;
+
+    return this.prisma.withWorkspace(organizationId, (tx) =>
+      tx.emailLog.create({
+        data: {
+          organizationId,
+          leadId: lead.id,
+          fromEmail,
+          toEmail,
+          subject: generated.subject,
+          body: generated.body,
+          trackingId: crypto.randomUUID(),
+          status: 'PENDING',
+          metadata: {
+            approvalStatus: 'DRAFT',
+            generatedFromLead: true,
+            provider: generated.provider,
+            model: generated.model,
+          },
+        },
+      }),
+    );
   }
 
   async sendTestEmail(dto: SendTestEmailDto, orgId?: string) {

@@ -169,7 +169,7 @@ function buildTypedError(
     return {
       code: 'UNAUTHORIZED',
       status,
-      message: 'Your session has expired. Please sign in again.',
+      message: safeClientMsg ?? 'Your session has expired. Please sign in again.',
       fieldErrors: {},
       retryAfterSeconds: null,
       requestId,
@@ -179,7 +179,7 @@ function buildTypedError(
     return {
       code: 'FORBIDDEN',
       status,
-      message: 'You do not have permission to perform this action.',
+      message: safeClientMsg ?? 'You do not have permission to perform this action.',
       fieldErrors: {},
       retryAfterSeconds: null,
       requestId,
@@ -231,7 +231,10 @@ function buildTypedError(
   return {
     code: 'SERVER',
     status,
-    message: 'Something went wrong on the server. Please try again.',
+    message:
+      safeClientMsg && safeClientMsg !== 'Internal server error'
+        ? safeClientMsg
+        : 'Something went wrong on the server. Please try again.',
     fieldErrors: {},
     retryAfterSeconds: null,
     requestId,

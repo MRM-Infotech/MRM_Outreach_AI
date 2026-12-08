@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Download, Globe, Loader2, MapPin, Pause, Play, Sparkles, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -12,6 +13,7 @@ import {
 } from '@/actions/scraper.actions';
 
 export function BatchScraperPanel() {
+  const router = useRouter();
   const toast = useToast();
   const [mode, setMode] = useState<'grid' | 'urls'>('grid');
 
@@ -116,6 +118,7 @@ export function BatchScraperPanel() {
     }
 
     setRunning(false);
+    router.refresh();
     toast.success(`Batch "${plan.batchTag}" finished: ${totalCreated} new leads saved!`);
   };
 
@@ -170,6 +173,7 @@ export function BatchScraperPanel() {
     }
 
     setRunning(false);
+    router.refresh();
     toast.success(`Deep crawl finished: ${totalProcessed} websites processed.`);
   };
 

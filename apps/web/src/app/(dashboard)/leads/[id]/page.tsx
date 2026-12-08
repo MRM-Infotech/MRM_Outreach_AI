@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Globe,
   HelpCircle,
+  Mail,
   MailCheck,
   MapPin,
   Phone,
@@ -80,6 +81,22 @@ export default function LeadDetailPage() {
   const [saving, setSaving] = useState(false);
   const [validatingEmail, setValidatingEmail] = useState(false);
   const [runningAudit, setRunningAudit] = useState(false);
+  const [generatingDraft, setGeneratingDraft] = useState(false);
+
+  const handleGenerateDraft = async () => {
+    if (!lead || generatingDraft) return;
+    setGeneratingDraft(true);
+    const res = await apiRequest('/email-drafts/generate', {
+      method: 'POST',
+      body: { leadId: lead.id },
+    });
+    setGeneratingDraft(false);
+    if (res.ok) {
+      toast.success('Email draft generated! Open Draft Review to edit or approve.');
+    } else {
+      toast.error(res.error ?? 'Could not generate email draft.');
+    }
+  };
 
   const loadLead = useCallback(async () => {
     if (!leadId) return;
@@ -258,6 +275,24 @@ export default function LeadDetailPage() {
               Run Fresh Audit
             </Button>
           )}
+          {canWrite && (
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={generatingDraft}
+              loadingText="Drafting..."
+              onClick={() => void handleGenerateDraft()}
+            >
+              <Mail className="h-3.5 w-3.5 text-[#3525CD]" aria-hidden="true" />
+              Generate Email Draft
+            </Button>
+          )}
+          <Link
+            href="/email-studio"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#E3E0F4] bg-white px-3.5 py-2 text-xs font-medium text-[#1B1B24] transition-colors hover:bg-[#F5F2FF] sm:min-h-[34px]"
+          >
+            Draft Review
+          </Link>
           <Link
             href={`/analysis/${encodeURIComponent(lead.id)}`}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#E3E0F4] bg-white px-3.5 py-2 text-xs font-medium text-[#1B1B24] transition-colors hover:bg-[#F5F2FF] sm:min-h-[34px]"

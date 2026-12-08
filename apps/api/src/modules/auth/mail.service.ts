@@ -1,4 +1,4 @@
-import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 
 @Injectable()
@@ -17,7 +17,7 @@ export class MailService {
 
     if (!user || !pass) {
       this.logger.warn('SMTP_USER/MAIL_USER or SMTP_PASS/MAIL_PASSWORD missing.');
-      throw new InternalServerErrorException(
+      throw new BadRequestException(
         'Email delivery is not configured on the server (SMTP_USER / SMTP_PASS missing).',
       );
     }
@@ -43,13 +43,21 @@ export class MailService {
       process.env.MAIL_FROM ||
       `"MRM Outreach AI" <${senderEmail}>`;
 
-    await transporter.sendMail({
-      from,
-      to: params.to,
-      replyTo: params.replyTo,
-      subject: params.subject,
-      html: params.html,
-    });
+    try {
+      await transporter.sendMail({
+        from,
+        to: params.to,
+        replyTo: params.replyTo,
+        subject: params.subject,
+        html: params.html,
+      });
+    } catch (err: any) {
+      const msg = err instanceof Error ? err.message : 'SMTP connection failed';
+      this.logger.error(`SMTP sendMail failed for ${params.to}: ${msg}`);
+      throw new BadRequestException(
+        `Email delivery failed: ${msg}. Verify SMTP_USER, SMTP_PASS (App Password), SMTP_HOST, and SMTP_PORT.`,
+      );
+    }
   }
 
   async sendOtpEmail(to: string, otp: string): Promise<void> {
@@ -80,7 +88,7 @@ export class MailService {
     const adminEmail =
       process.env.ADMIN_EMAIL || process.env.SMTP_USER || process.env.MAIL_USER;
     if (!adminEmail) {
-      throw new InternalServerErrorException(
+      throw new BadRequestException(
         'ADMIN_EMAIL is not configured in environment variables.',
       );
     }

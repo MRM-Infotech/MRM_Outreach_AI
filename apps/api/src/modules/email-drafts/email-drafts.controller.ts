@@ -68,6 +68,15 @@ export class EmailDraftsController {
   }
 
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
+  @Post('generate')
+  async generateForLead(
+    @Body() body: { leadId: string },
+    @CurrentOrg() orgId: string,
+  ) {
+    return this.emailDraftsService.generateForLead(body.leadId, orgId);
+  }
+
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post('send-test')
   async sendTest(
     @Body() dto: SendTestEmailDto,
