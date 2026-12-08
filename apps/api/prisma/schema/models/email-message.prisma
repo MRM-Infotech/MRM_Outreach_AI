@@ -1,0 +1,28 @@
+model EmailMessage {
+  id                  String        @id @default(uuid())
+  organizationId      String
+  campaignRecipientId String
+  sendingAccountId    String
+  provider            String        @default("SES")
+  providerMessageId   String?       @unique
+  subject             String
+  status              MessageStatus @default(QUEUED)
+  sentAt              DateTime?
+  deliveredAt         DateTime?
+  bouncedAt           DateTime?
+  errorMessage        String?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  organization      Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  campaignRecipient CampaignRecipient @relation(fields: [campaignRecipientId], references: [id], onDelete: Restrict)
+  sendingAccount    SendingAccount    @relation(fields: [sendingAccountId], references: [id], onDelete: Restrict)
+  events            EmailEvent[]
+
+  @@index([organizationId])
+  @@index([campaignRecipientId])
+  @@index([sendingAccountId])
+  @@index([providerMessageId])
+  @@index([organizationId, status])
+  @@map("email_messages")
+}

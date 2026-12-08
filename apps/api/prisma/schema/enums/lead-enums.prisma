@@ -1,0 +1,55 @@
+enum ActivityType {
+  NOTE
+  STAGE_CHANGE
+  EMAIL_SENT
+  CALL
+  FOLLOW_UP
+}
+
+enum LeadStatus {
+  NEW
+  READY
+  ANALYZED
+  QUALIFIED
+  CONTACTED
+  REPLIED
+  CONVERTED
+  NOT_INTERESTED
+  INVALID
+  EXCLUDED
+}
+
+enum EmailValidationStatus {
+  VALID
+  INVALID
+  RISKY
+  UNKNOWN
+}
+
+enum EmailSource {
+  UPLOADED
+  CONTACT_PAGE
+  ENRICHMENT_API
+  MANUAL
+}
+
+enum LeadSourceType {
+  CSV_IMPORT
+  EXCEL_IMPORT
+  MANUAL
+  API_IMPORT
+}
+
+enum ContactType {
+  BUSINESS
+  GENERAL
+  SALES
+  OTHER
+}
+
+enum VerificationStatus {
+  UNKNOWN
+  VALID
+  INVALID
+  RISKY
+}

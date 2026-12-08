@@ -1,0 +1,71 @@
+model Lead {
+  id                     String                 @id @default(uuid())
+  organizationId         String
+  scrapeJobId            String?
+  createdById            String?
+  businessName           String
+  normalizedBusinessName String
+  firstName              String?
+  lastName               String?
+  website                String?
+  normalizedDomain       String?
+  facebookUrl            String?
+  socialLinks            Json?
+  businessCategory       String?
+  location               String?
+  address                String?
+  country                String?
+  state                  String?
+  city                   String?
+  postalCode             String?
+  businessPhone          String?
+  businessEmail          String?
+  normalizedEmail        String?
+  emailStatus            EmailValidationStatus?
+  emailReasonCode        String?
+  emailSuggestion        String?
+  emailSource            EmailSource?
+  emailCheckedAt         DateTime?
+  fieldSources           Json?
+  tagLabels              String[]               @default([]) @map("tags")
+  problem                String?
+  aiSummary              String?
+  rating                 Decimal?               @db.Decimal(3, 2)
+  sourceName             String?
+  sourceUrl              String?
+  sourceReference        String?
+  status                 LeadStatus             @default(NEW)
+  verificationStatus     VerificationStatus     @default(UNKNOWN)
+  isArchived             Boolean                @default(false)
+  deletedAt              DateTime?
+  customData             Json?
+  lastAnalyzedAt         DateTime?
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  contacts           LeadContact[]
+  sources            LeadSource[]
+  notes              LeadNote[]
+  tags               LeadTagAssignment[]
+  websiteAudits      WebsiteAudit[]
+  aiAnalyses         AiAnalysis[]
+  emailDrafts        EmailDraft[]
+  drafts             Draft[]
+  campaignRecipients CampaignRecipient[]
+  emailLogs          EmailLog[]
+  activities         LeadActivity[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, normalizedEmail])
+  @@index([organizationId])
+  @@index([organizationId, normalizedDomain])
+  @@index([organizationId, normalizedEmail])
+  @@index([organizationId, normalizedBusinessName])
+  @@index([organizationId, status])
+  @@index([organizationId, emailStatus])
+  @@index([organizationId, verificationStatus])
+  @@index([organizationId, deletedAt])
+  @@index([createdAt])
+  @@map("leads")
+}

@@ -1,0 +1,27 @@
+model LeadContact {
+  id                 String             @id @default(uuid())
+  organizationId     String
+  leadId             String
+  fullName           String?
+  firstName          String?
+  lastName           String?
+  jobTitle           String?
+  email              String?
+  normalizedEmail    String?
+  phone              String?
+  contactType        ContactType        @default(GENERAL)
+  verificationStatus VerificationStatus @default(UNKNOWN)
+  isPrimary          Boolean            @default(false)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  lead               Lead                @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  emailDrafts        EmailDraft[]
+  campaignRecipients CampaignRecipient[]
+
+  @@index([organizationId])
+  @@index([leadId])
+  @@index([organizationId, normalizedEmail])
+  @@map("lead_contacts")
+}

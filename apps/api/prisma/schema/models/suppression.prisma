@@ -1,0 +1,33 @@
+model Suppression {
+  id              String            @id @default(uuid())
+  organizationId  String
+  email           String
+  normalizedEmail String
+  reason          SuppressionReason
+  source          String?
+  details         String?
+  createdAt       DateTime          @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, normalizedEmail])
+  @@index([organizationId])
+  @@index([normalizedEmail])
+  @@map("suppressions")
+}
+
+model UnsubscribeToken {
+  id             String    @id @default(uuid())
+  organizationId String
+  email          String
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  usedAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+  @@index([tokenHash])
+  @@map("unsubscribe_tokens")
+}

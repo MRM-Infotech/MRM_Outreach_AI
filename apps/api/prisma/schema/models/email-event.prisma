@@ -1,0 +1,34 @@
+model EmailEvent {
+  id              String         @id @default(uuid())
+  organizationId  String
+  emailMessageId  String
+  eventType       EmailEventType
+  providerEventId String?        @unique
+  metadata        Json?
+  occurredAt      DateTime       @default(now())
+  createdAt       DateTime       @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  emailMessage EmailMessage @relation(fields: [emailMessageId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+  @@index([emailMessageId])
+  @@index([eventType])
+  @@index([occurredAt])
+  @@map("email_events")
+}
+
+model WebhookEvent {
+  id              String   @id @default(uuid())
+  provider        String
+  externalEventId String
+  eventType       String
+  payload         Json?
+  processedAt     DateTime @default(now())
+  createdAt       DateTime @default(now())
+
+  @@unique([provider, externalEventId])
+  @@index([provider])
+  @@index([processedAt])
+  @@map("webhook_events")
+}

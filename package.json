@@ -14,11 +14,11 @@
     "typecheck": "turbo typecheck",
     "dev:web": "turbo dev --filter=web",
     "dev:api": "turbo dev --filter=api",
-    "db:generate": "node node_modules/prisma/build/index.js generate --schema=packages/database/prisma",
-    "db:validate": "node node_modules/prisma/build/index.js validate --schema=packages/database/prisma",
-    "db:migrate": "node node_modules/prisma/build/index.js migrate dev --schema=packages/database/prisma",
-    "db:push": "node node_modules/prisma/build/index.js db push --schema=packages/database/prisma",
-    "db:studio": "node node_modules/prisma/build/index.js studio --schema=packages/database/prisma"
+    "db:generate": "node node_modules/prisma/build/index.js generate --schema=apps/api/prisma/schema",
+    "db:validate": "node node_modules/prisma/build/index.js validate --schema=apps/api/prisma/schema",
+    "db:migrate": "node node_modules/prisma/build/index.js migrate dev --schema=apps/api/prisma/schema",
+    "db:push": "node node_modules/prisma/build/index.js db push --schema=apps/api/prisma/schema",
+    "db:studio": "node node_modules/prisma/build/index.js studio --schema=apps/api/prisma/schema"
   },
   "devDependencies": {
     "postcss": "^8.5.34",

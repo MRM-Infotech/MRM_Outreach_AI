@@ -1,0 +1,17 @@
+model LeadActivity {
+  id          String       @id @default(uuid())
+  leadId      String
+  type        ActivityType @default(NOTE)
+  title       String
+  content     String?
+  metadata    Json?
+  dueDate     DateTime?
+  isCompleted Boolean      @default(false)
+  createdAt   DateTime     @default(now())
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@index([leadId, createdAt])
+  @@map("lead_activities")
+}

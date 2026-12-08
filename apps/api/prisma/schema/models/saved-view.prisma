@@ -1,0 +1,16 @@
+model SavedView {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  entityType     String   @default("LEAD") // LEAD | CAMPAIGN
+  filters        Json     // { search, status, category, location, hasEmail, hasWebsite }
+  visibleColumns Json?    // string[] of column keys
+  isDefault      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, entityType])
+  @@map("saved_views")
+}

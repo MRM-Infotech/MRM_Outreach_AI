@@ -1,0 +1,33 @@
+model WebsiteAudit {
+  id                    String   @id @default(uuid())
+  organizationId        String
+  leadId                String
+  url                   String
+  status                String   @default("COMPLETED")
+  llmProvider           String?
+  llmModel              String?
+  cleanedContentSummary String?
+  findings              Json?
+  hasMobileViewport     Boolean?
+  hasHttps              Boolean?
+  performanceScore      Int?
+  seoScore              Int?
+  accessibilityScore    Int?
+  bestPracticesScore    Int?
+  mobileFriendly        Boolean?
+  summary               String?
+  evidence              Json?
+  auditedAt             DateTime @default(now())
+  scannedAt             DateTime @default(now())
+  createdAt             DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  lead         Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  aiAnalyses   AiAnalysis[]
+
+  @@index([organizationId])
+  @@index([leadId])
+  @@index([organizationId, leadId, auditedAt(sort: Desc)])
+  @@index([url])
+  @@map("website_audits")
+}

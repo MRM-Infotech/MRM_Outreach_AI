@@ -1,0 +1,31 @@
+enum AnalysisStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  SKIPPED
+}
+
+enum OpportunityPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum DraftStatus {
+  GENERATING
+  DRAFT
+  APPROVED
+  REJECTED
+  SENT
+}
+
+enum AgentRunStatus {
+  AWAITING_APPROVAL
+  NEEDS_CLARIFICATION
+  APPROVED
+  EXECUTING
+  COMPLETED
+  REJECTED
+  FAILED
+}

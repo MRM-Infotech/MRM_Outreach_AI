@@ -4,8 +4,9 @@ import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertCircle, ArrowRight, ShieldCheck } from 'lucide-react';
-import { authSessionResponseSchema, loginFormSchema } from '@/contracts';
-import { apiRequest, validateSafeRedirect } from '@/lib/api-client';
+import { loginFormSchema } from '@/contracts';
+import { validateSafeRedirect } from '@/lib/api-client';
+import { signInAction } from '@/actions/auth.actions';
 import { useAuth } from '@/lib/auth-context';
 import { FormField } from '@/components/ui/FormField';
 import { Button } from '@/components/ui/button';
@@ -44,15 +45,11 @@ function LoginFormInner() {
 
     setSubmitting(true);
     try {
-      const res = await apiRequest('/auth/login', {
-        method: 'POST',
-        body: parsed.data,
-        schema: authSessionResponseSchema,
-      });
+      const res = await signInAction(parsed.data.email, parsed.data.password);
 
       if (!res.ok) {
-        if (res.errorDetail?.fieldErrors && Object.keys(res.errorDetail.fieldErrors).length > 0) {
-          setFieldErrors(res.errorDetail.fieldErrors);
+        if (res.fieldErrors && Object.keys(res.fieldErrors).length > 0) {
+          setFieldErrors(res.fieldErrors);
         }
         setFormError(res.error ?? 'Unable to sign in right now.');
         return;

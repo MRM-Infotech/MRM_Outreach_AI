@@ -6,7 +6,10 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
-    "postinstall": "prisma generate --schema=../../packages/database/prisma",
+    "postinstall": "prisma generate --schema=prisma/schema",
+    "db:generate": "prisma generate --schema=prisma/schema",
+    "db:push": "prisma db push --schema=prisma/schema",
+    "db:migrate": "prisma migrate dev --schema=prisma/schema",
     "build": "nest build",
     "dev": "nest start --watch",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
@@ -20,6 +23,10 @@
     "eval:v11": "tsx scripts/eval/run-all-evals.ts",
     "seed:demo": "tsx prisma/seed-demo.ts",
     "verify:redis": "tsx scripts/verify-redis-bullmq.ts"
+  },
+  "prisma": {
+    "schema": "prisma/schema",
+    "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@aws-sdk/client-ses": "^3.1179.0",

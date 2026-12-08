@@ -1,0 +1,27 @@
+model ScrapeJob {
+  id             String          @id @default(uuid())
+  organizationId String
+  idempotencyKey String?
+  targetUrl      String
+  targetUrls     Json?
+  status         ScrapeJobStatus @default(PENDING)
+  foundCount     Int             @default(0)
+  createdCount   Int             @default(0)
+  skippedCount   Int             @default(0)
+  resultData     Json?
+  errorMessage   String?
+  attempts       Int             @default(0)
+  maxAttempts    Int             @default(3)
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("scrape_jobs")
+}
