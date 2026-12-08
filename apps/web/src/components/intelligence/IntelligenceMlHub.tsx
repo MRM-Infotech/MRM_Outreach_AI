@@ -42,7 +42,9 @@ const SANDBOX_ALGORITHMS = [
 
 type SandboxAlgoId = (typeof SANDBOX_ALGORITHMS)[number]['id'];
 
-const safePct = (n: number): string => (Number.isFinite(n) ? `${Math.round(n)}%` : '0%');
+const safeNum = (n: unknown, fallback = 0): number =>
+  typeof n === 'number' && Number.isFinite(n) ? n : fallback;
+const safePct = (n: unknown): string => (typeof n === 'number' && Number.isFinite(n) ? `${Math.round(n)}%` : '0%');
 
 const CLUSTER_STYLE_CLASSES = [
   'border-blue-200 bg-blue-50 text-blue-800',
@@ -60,12 +62,24 @@ function scoreLeadFromOverview(
   },
 ): LeadPredictionRow {
   const latestAudit = lead.websiteAudits[0];
+  const rawPerf = latestAudit?.performanceScore;
   const perfScore =
-    latestAudit?.performanceScore ??
-    (lead.websiteClass === 'FUNCTIONAL' ? 86 : lead.websiteClass === 'OUTDATED' ? 48 : 32);
+    typeof rawPerf === 'number' && Number.isFinite(rawPerf)
+      ? rawPerf
+      : lead.websiteClass === 'FUNCTIONAL'
+        ? 86
+        : lead.websiteClass === 'OUTDATED'
+          ? 48
+          : 32;
+  const rawSeo = latestAudit?.seoScore;
   const seoScore =
-    latestAudit?.seoScore ??
-    (lead.websiteClass === 'FUNCTIONAL' ? 88 : lead.websiteClass === 'OUTDATED' ? 58 : 42);
+    typeof rawSeo === 'number' && Number.isFinite(rawSeo)
+      ? rawSeo
+      : lead.websiteClass === 'FUNCTIONAL'
+        ? 88
+        : lead.websiteClass === 'OUTDATED'
+          ? 58
+          : 42;
   const hasSsl = latestAudit?.hasHttps ?? Boolean(lead.website?.startsWith('https://'));
   const hasMobile = latestAudit?.mobileFriendly ?? lead.websiteClass === 'FUNCTIONAL';
   const hasValidEmail = lead.emailStatus === 'VALID';
@@ -80,8 +94,12 @@ function scoreLeadFromOverview(
   const rawProbability =
     typeof mlPrediction?.probability === 'number' && Number.isFinite(mlPrediction.probability)
       ? Math.round(mlPrediction.probability * 100)
-      : Math.max(18, Math.min(96, fallbackRaw));
-  const probabilityPct = Number.isFinite(rawProbability) ? rawProbability : 65;
+      : Number.isFinite(fallbackRaw)
+        ? Math.max(0, Math.min(96, fallbackRaw))
+        : 0;
+  const probabilityPct = Number.isFinite(rawProbability)
+    ? Math.max(0, Math.min(100, rawProbability))
+    : 0;
 
   const tier: LeadPredictionRow['tier'] =
     probabilityPct >= 88
@@ -224,13 +242,15 @@ export function IntelligenceMlHub() {
 
   const metrics = useMemo(() => {
     const count = predictions.length;
-    const avgProb =
+    const rawAvg =
       count > 0
-        ? (predictions.reduce((sum, p) => sum + p.probabilityPct, 0) / count).toFixed(1)
-        : '0.0';
-    const qualifiedCount = predictions.filter((p) => p.probabilityPct >= 70).length;
+        ? predictions.reduce((sum, p) => sum + safeNum(p.probabilityPct, 0), 0) / count
+        : 0;
+    const avgProb = Number.isFinite(rawAvg) ? rawAvg.toFixed(1) : '0.0';
+    const qualifiedCount = predictions.filter((p) => safeNum(p.probabilityPct, 0) >= 70).length;
     const target = Math.max(count, 1);
-    const targetPct = Math.round((qualifiedCount / target) * 100);
+    const rawTargetPct = Math.round((qualifiedCount / target) * 100);
+    const targetPct = Number.isFinite(rawTargetPct) ? rawTargetPct : 0;
 
     const totalLeads = Math.max(leads.length, 1);
     const outdated = leads.filter((l) => l.websiteClass === 'OUTDATED').length;
@@ -732,7 +752,7 @@ export function IntelligenceMlHub() {
                                 : 'text-amber-600'
                           }`}
                         >
-                          {row.probabilityPct}%
+                          {safePct(row.probabilityPct)}
                         </p>
                         <span
                           className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${getTierBadgeClasses(row.tier)}`}
@@ -783,7 +803,7 @@ export function IntelligenceMlHub() {
                   <dt className="font-medium text-[#181826]">Logistic Regression</dt>
                   <dd className="font-mono text-[11px] text-[#5A5D72]">
                     {mlMetrics?.logisticRegression
-                      ? `Acc: ${(mlMetrics.logisticRegression.accuracy * 100).toFixed(1)}% · F1: ${mlMetrics.logisticRegression.f1Score.toFixed(2)}`
+                      ? `Acc: ${(safeNum(mlMetrics.logisticRegression.accuracy, 0) * 100).toFixed(1)}% · F1: ${safeNum(mlMetrics.logisticRegression.f1Score, 0).toFixed(2)}`
                       : 'Pending training'}
                   </dd>
                 </div>
@@ -791,7 +811,7 @@ export function IntelligenceMlHub() {
                   <dt className="font-medium text-[#181826]">Random Forest</dt>
                   <dd className="font-mono text-[11px] text-[#5A5D72]">
                     {mlMetrics?.randomForest
-                      ? `Acc: ${(mlMetrics.randomForest.accuracy * 100).toFixed(1)}% · F1: ${mlMetrics.randomForest.f1Score.toFixed(2)}`
+                      ? `Acc: ${(safeNum(mlMetrics.randomForest.accuracy, 0) * 100).toFixed(1)}% · F1: ${safeNum(mlMetrics.randomForest.f1Score, 0).toFixed(2)}`
                       : 'Pending training'}
                   </dd>
                 </div>
@@ -799,7 +819,7 @@ export function IntelligenceMlHub() {
                   <dt className="font-medium text-[#181826]">K-Means Clustering</dt>
                   <dd className="font-mono text-[11px] text-[#5A5D72]">
                     {mlMetrics?.kmeans
-                      ? `Sil: ${mlMetrics.kmeans.silhouetteScore.toFixed(2)} · k=${mlMetrics.kmeans.k}`
+                      ? `Sil: ${safeNum(mlMetrics.kmeans.silhouetteScore, 0).toFixed(2)} · k=${safeNum(mlMetrics.kmeans.k, 4)}`
                       : 'Pending training'}
                   </dd>
                 </div>
@@ -807,7 +827,7 @@ export function IntelligenceMlHub() {
                   <dt className="font-medium text-[#181826]">TF-IDF Intent</dt>
                   <dd className="font-mono text-[11px] text-[#5A5D72]">
                     {mlMetrics?.tfidf
-                      ? `Acc: ${(mlMetrics.tfidf.accuracy * 100).toFixed(1)}%`
+                      ? `Acc: ${(safeNum(mlMetrics.tfidf.accuracy, 0) * 100).toFixed(1)}%`
                       : 'Pending training'}
                   </dd>
                 </div>

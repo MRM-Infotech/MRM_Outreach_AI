@@ -16,11 +16,12 @@ export interface GeminiGenerateResult {
 }
 
 const DEFAULT_MODEL_CANDIDATES = [
-  'gemini-3-flash-preview',
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
   'gemini-2.0-flash',
+  'gemini-1.5-flash',
+  'gemini-2.5-flash-lite',
 ];
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function resolveGeminiModelCandidates(preferredModel?: string): string[] {
   const configured =
@@ -38,8 +39,8 @@ export function resolveGeminiModelCandidates(preferredModel?: string): string[] 
 }
 
 /**
- * Calls Gemini generateContent with automatic fallback when a model ID returns 404
- * (e.g. deprecated models on newer Gemini API keys).
+ * Calls Gemini generateContent with exponential backoff retry on HTTP 429 (max 2 retries)
+ * and automatic model fallback when a model returns 404 or 429.
  */
 export async function callGeminiGenerateContent(
   opts: GeminiGenerateOptions,
@@ -67,40 +68,50 @@ export async function callGeminiGenerateContent(
       body.tools = [{ google_search: {} }];
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 9000);
-    let res: Response;
-    try {
-      res = await fetch(endpoint, {
-        method: 'POST',
-        signal: controller.signal,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-    } finally {
-      clearTimeout(timer);
+    const maxRetries = 2;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 9000);
+      let res: Response;
+      try {
+        res = await fetch(endpoint, {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+
+      if (res.ok) {
+        const payload = (await res.json().catch(() => null)) as any;
+        const rawText: string =
+          payload?.candidates?.[0]?.content?.parts
+            ?.map((p: any) => p.text ?? '')
+            .join('\n')
+            .trim() ?? '';
+        const text = rawText
+          .replace(/^```json\s*/i, '')
+          .replace(/^```\s*/i, '')
+          .replace(/```$/i, '')
+          .trim();
+        return { ok: true, status: res.status, model, text };
+      }
+
+      lastStatus = res.status;
+      lastError = await res.text().catch(() => '');
+
+      if (res.status === 429 && attempt < maxRetries) {
+        await sleep(600 * Math.pow(2, attempt));
+        continue;
+      }
+
+      break;
     }
 
-    if (res.ok) {
-      const payload = (await res.json().catch(() => null)) as any;
-      const rawText: string =
-        payload?.candidates?.[0]?.content?.parts
-          ?.map((p: any) => p.text ?? '')
-          .join('\n')
-          .trim() ?? '';
-      const text = rawText
-        .replace(/^```json\s*/i, '')
-        .replace(/^```\s*/i, '')
-        .replace(/```$/i, '')
-        .trim();
-      return { ok: true, status: res.status, model, text };
-    }
-
-    lastStatus = res.status;
-    lastError = await res.text().catch(() => '');
-
-    // Retry next candidate only when the model itself is unavailable (404)
-    if (res.status !== 404) {
+    // Try next candidate model when model is unavailable (404) or rate-limited (429)
+    if (lastStatus !== 404 && lastStatus !== 429) {
       break;
     }
   }
