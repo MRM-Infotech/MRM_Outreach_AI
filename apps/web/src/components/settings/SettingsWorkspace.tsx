@@ -29,6 +29,7 @@ import {
   StatusChip,
 } from '@/components/ui/StatePanels';
 import { useToast } from '@/components/ui/ToastProvider';
+import { IntegrationsVaultPanel } from '@/components/settings/IntegrationsVaultPanel';
 
 const workspaceSettingsSchema = z.object({
   name: z.string().default('Workspace'),
@@ -467,6 +468,8 @@ export default function SettingsWorkspace() {
           )}
         </section>
       )}
+
+      {canManageKeys && <IntegrationsVaultPanel />}
 
       <ConfirmDialog
         open={Boolean(revokeTarget)}

@@ -44,6 +44,7 @@ import { ScrapeJobsModule } from './modules/scrape-jobs/scrape-jobs.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { AiWriterModule } from './modules/ai-writer/ai-writer.module';
 import { ExportsModule } from './modules/exports/exports.module';
+import { IntegrationsModule } from './modules/integrations/integrations.module';
 
 @Module({
   imports: [
@@ -83,6 +84,7 @@ import { ExportsModule } from './modules/exports/exports.module';
     WebhooksModule,
     AiWriterModule,
     ExportsModule,
+    IntegrationsModule,
   ],
   controllers: [AppController],
   providers: [

@@ -7,6 +7,8 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { EmailAnalyzerService } from './services/email-analyzer.service';
+import { IntegrationsService } from '../integrations/integrations.service';
+import { ProExportService } from './services/pro-export.service';
 import { LeadStatus, Prisma, UserRole, VerificationStatus } from '@prisma/client';
 import { maskEmailAddress } from '../../common/utils/permissions.util';
 import { generateLeadsXlsxBuffer } from './services/xlsx-export.service';
@@ -36,6 +38,8 @@ export class LeadsService {
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
     private readonly emailAnalyzer?: EmailAnalyzerService,
+    private readonly integrations?: IntegrationsService,
+    private readonly proExportService?: ProExportService,
   ) {}
 
   private async getOrCreateDefaultOrgId(orgId?: string): Promise<string> {
@@ -1007,5 +1011,129 @@ export class LeadsService {
     });
 
     return { checked: leads.length, summary };
+  }
+
+  async generateIcebreakers(
+    organizationId: string,
+    input: { leadIds?: string[]; batchTag?: string; limit?: number },
+  ) {
+    const limit = Math.min(input.limit || 15, 25);
+    const leads = await this.prisma.withWorkspace(organizationId, (tx) =>
+      tx.lead.findMany({
+        where: {
+          organizationId,
+          deletedAt: null,
+          ...(input.leadIds?.length ? { id: { in: input.leadIds } } : {}),
+          ...(input.batchTag ? { sourceReference: input.batchTag } : {}),
+        },
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+      }),
+    );
+
+    const geminiKey =
+      (await this.integrations?.resolveSecret(organizationId, 'GEMINI_API_KEY')) ??
+      process.env.GEMINI_API_KEY?.trim() ??
+      null;
+
+    let updated = 0;
+    for (const lead of leads) {
+      const sources = ((lead.fieldSources ?? {}) as Record<string, any>) || {};
+      const tech = Array.isArray(sources.deepCrawl?.techStack)
+        ? sources.deepCrawl.techStack.join(', ')
+        : '';
+      let icebreaker = !lead.website
+        ? `Noticed ${lead.businessName} in ${lead.location || 'your area'} has strong local presence without a dedicated booking website yet.`
+        : `Checked out ${lead.businessName}'s site${tech ? ` (${tech})` : ''} and spotted a quick conversion win for ${lead.businessCategory || 'your customers'}.`;
+
+      if (geminiKey) {
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [
+                  {
+                    parts: [
+                      {
+                        text: `Write ONE short, natural B2B cold-email opening sentence (max 22 words, no quotes) for "${lead.businessName}" (${lead.businessCategory || 'Local Business'} in ${lead.location || 'their city'}). Website: ${lead.website || 'None'}. Tech: ${tech || 'Unknown'}.`,
+                      },
+                    ],
+                  },
+                ],
+                generationConfig: { temperature: 0.4, maxOutputTokens: 60 },
+              }),
+            },
+          );
+          if (res.ok) {
+            const json = (await res.json()) as any;
+            const text = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+            if (text && text.length > 10) icebreaker = text.replace(/^["']|["']$/g, '');
+          }
+        } catch {
+          // keep deterministic fallback
+        }
+      }
+
+      await this.prisma.withWorkspace(organizationId, (tx) =>
+        tx.lead.updateMany({
+          where: { id: lead.id, organizationId },
+          data: {
+            aiSummary: icebreaker,
+            fieldSources: { ...sources, icebreaker } as Prisma.InputJsonValue,
+          },
+        }),
+      );
+      updated++;
+    }
+
+    return { updated };
+  }
+
+  async pushLeadsToGoogleSheets(organizationId: string, filters: any) {
+    const webhookUrl =
+      (await this.integrations?.resolveSecret(organizationId, 'GOOGLE_SHEETS_WEBHOOK_URL')) ??
+      process.env.GOOGLE_SHEETS_WEBHOOK_URL?.trim() ??
+      null;
+
+    if (!webhookUrl) {
+      throw new BadRequestException(
+        'GOOGLE_SHEETS_WEBHOOK_URL is not configured in Settings -> API Key Vault.',
+      );
+    }
+
+    const proExporter = this.proExportService ?? new ProExportService(this.prisma);
+    const leads = await proExporter.queryFilteredLeads(organizationId, filters);
+    const rows = leads.map((l) => {
+      const socials = ((l.socialLinks ?? {}) as Record<string, string>) || {};
+      const sources = ((l.fieldSources ?? {}) as Record<string, any>) || {};
+      return {
+        companyName: l.businessName,
+        email: l.businessEmail || '',
+        phone: l.businessPhone || '',
+        whatsapp: socials.whatsapp || '',
+        website: l.website || '',
+        niche: l.businessCategory || '',
+        location: l.location || '',
+        techStack: Array.isArray(sources.deepCrawl?.techStack)
+          ? sources.deepCrawl.techStack.join(', ')
+          : '',
+        icebreaker: sources.icebreaker || l.aiSummary || '',
+        batchTag: l.sourceReference || '',
+      };
+    });
+
+    const res = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rows }),
+    });
+    if (!res.ok) {
+      throw new BadRequestException(`Google Sheets webhook failed with HTTP ${res.status}`);
+    }
+
+    return { pushed: rows.length };
   }
 }

@@ -26,6 +26,14 @@ export async function apiPatch<T>(
   return apiRequest<T>(path, { method: 'PATCH', body, schema });
 }
 
+export async function apiPut<T>(
+  path: string,
+  body?: unknown,
+  schema?: ZodType<T>,
+): Promise<ApiResult<T>> {
+  return apiRequest<T>(path, { method: 'PUT', body, schema });
+}
+
 export async function apiDelete<T>(path: string): Promise<ApiResult<T>> {
   return apiRequest<T>(path, { method: 'DELETE' });
 }

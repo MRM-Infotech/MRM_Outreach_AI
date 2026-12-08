@@ -21,6 +21,7 @@ import {
 } from '@/contracts';
 import { apiRequest } from '@/lib/api-client';
 import { exportLeadsAction, validateSelectedEmailsAction } from '@/actions/leads.actions';
+import { runDeepUrlCrawlAction } from '@/actions/scraper.actions';
 import { leadsService } from '@/services/leads.service';
 import { maskEmailForViewer, useCan } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
@@ -173,6 +174,22 @@ export default function LeadsWorkspace() {
         return;
       }
       toast.success(`Validated ${selectedIds.size} selected lead emails.`);
+      await loadLeads();
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleBulkDeepEnrich = async () => {
+    if (selectedIds.size === 0 || bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      const res = await runDeepUrlCrawlAction({ leadIds: Array.from(selectedIds) });
+      if (!res.ok) {
+        toast.error(res.error ?? 'Deep enrichment failed.');
+        return;
+      }
+      toast.success(`Deep enriched ${res.data?.processed ?? selectedIds.size} leads (emails, WhatsApp & tech stack).`);
       await loadLeads();
     } finally {
       setBulkBusy(false);
@@ -499,6 +516,14 @@ export default function LeadsWorkspace() {
               >
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 Validate emails
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={bulkBusy}
+                onClick={() => void handleBulkDeepEnrich()}
+              >
+                Deep Enrich Selected
               </Button>
               <Button
                 variant="secondary"

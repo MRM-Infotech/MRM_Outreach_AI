@@ -17,6 +17,9 @@ import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { LeadsService } from './leads.service';
 import { LeadDiscoveryService } from './services/lead-discovery.service';
+import { DeepCrawlerService } from './services/deep-crawler.service';
+import { BatchScraperService } from './services/batch-scraper.service';
+import { ProExportService } from './services/pro-export.service';
 import { CreateLeadDto } from './dto/create-lead.dto';
 import { QueryLeadsDto } from './dto/query-leads.dto';
 import {
@@ -40,6 +43,9 @@ export class LeadsController {
   constructor(
     private readonly leadsService: LeadsService,
     private readonly leadDiscoveryService: LeadDiscoveryService,
+    private readonly deepCrawlerService: DeepCrawlerService,
+    private readonly batchScraperService: BatchScraperService,
+    private readonly proExportService: ProExportService,
   ) {}
 
   @Get()
@@ -51,6 +57,71 @@ export class LeadsController {
   }
 
   // --- Static routes placed ABOVE :id to prevent Express route hijacking ---
+
+  @Get('batches')
+  listBatches(@CurrentOrg() orgId: string) {
+    return this.proExportService.listBatches(orgId);
+  }
+
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
+  @Post('enrich-deep')
+  enrichDeep(
+    @Body()
+    body: {
+      leadIds?: string[];
+      urls?: string[];
+      niche?: string;
+      location?: string;
+      batchTag?: string;
+    },
+    @CurrentAuth() auth: AuthContext,
+  ) {
+    return this.deepCrawlerService.enrichLeadsBatch(auth.organizationId, auth.userId, body);
+  }
+
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
+  @Post('scrape/plan')
+  planBatchScrape(@Body() body: any) {
+    return this.batchScraperService.buildGridPlan(body);
+  }
+
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
+  @Post('scrape/chunk')
+  runScrapeChunk(@Body() body: any, @CurrentAuth() auth: AuthContext) {
+    return this.batchScraperService.executeChunk(auth.organizationId, auth.userId, body);
+  }
+
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
+  @Get('export/pro')
+  async exportPro(
+    @Query() query: any,
+    @CurrentAuth() auth: AuthContext,
+    @Res() res: Response,
+  ) {
+    const leadIds = query.leadIds ? String(query.leadIds).split(',').filter(Boolean) : undefined;
+    const file = await this.proExportService.generateProExport(auth.organizationId, {
+      ...query,
+      leadIds,
+    });
+    res.setHeader('Content-Type', file.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
+    return res.status(200).send(file.buffer);
+  }
+
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
+  @Post('generate-icebreakers')
+  generateIcebreakers(
+    @Body() body: { leadIds?: string[]; batchTag?: string; limit?: number },
+    @CurrentAuth() auth: AuthContext,
+  ) {
+    return this.leadsService.generateIcebreakers(auth.organizationId, body);
+  }
+
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
+  @Post('export/google-sheets')
+  pushToGoogleSheets(@Body() body: any, @CurrentAuth() auth: AuthContext) {
+    return this.leadsService.pushLeadsToGoogleSheets(auth.organizationId, body);
+  }
 
   @Get('filters/options')
   getFilterOptions(@CurrentOrg() orgId: string) {

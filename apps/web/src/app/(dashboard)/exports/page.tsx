@@ -33,6 +33,7 @@ import {
   StatusChip,
 } from '@/components/ui/StatePanels';
 import { useToast } from '@/components/ui/ToastProvider';
+import { ProExportPanel } from '@/components/leads/ProExportPanel';
 import { RiskyEmailConfirmDialog } from '@/components/leads/RiskyEmailConfirmDialog';
 
 const DEFAULT_SELECTED_COLUMNS = [
@@ -349,6 +350,8 @@ export default function ExportsPage() {
           Edit Templates
         </Link>
       </div>
+
+      <ProExportPanel />
 
       {/* Builder Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

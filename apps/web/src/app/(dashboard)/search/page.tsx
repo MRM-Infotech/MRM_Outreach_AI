@@ -7,6 +7,7 @@ import { Compass, Download, Grid3x3, MapPin, Play, Sparkles } from 'lucide-react
 import { searchRunSchema, type SearchRunRecord } from '@/contracts';
 import { apiRequest } from '@/lib/api-client';
 import { exportLeadsAction, runLeadDiscoveryAction } from '@/actions/leads.actions';
+import { BatchScraperPanel } from '@/components/search/BatchScraperPanel';
 import { useCan } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
 import {
@@ -212,6 +213,8 @@ export default function AreaSearchPage() {
           gapId="GAP-F3-04"
         />
       )}
+
+      <BatchScraperPanel />
 
       {/* Prompt & Location Lead Discovery */}
       <section className="rounded-xl border border-[#E3E0F4] bg-white p-5 space-y-4">
