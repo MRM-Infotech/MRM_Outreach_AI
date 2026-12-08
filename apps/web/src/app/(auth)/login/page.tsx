@@ -24,7 +24,9 @@ function LoginFormInner() {
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const safeNext = validateSafeRedirect(searchParams.get('next'));
+  const nextParam = searchParams.get('next');
+  const validatedNext = nextParam ? validateSafeRedirect(nextParam) : '/dashboard';
+  const safeNext = validatedNext === '/' ? '/dashboard' : validatedNext;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,7 +59,7 @@ function LoginFormInner() {
 
       await refreshSession();
       toast.success('Signed in to your workspace.');
-      router.push(safeNext);
+      window.location.href = safeNext;
     } finally {
       setSubmitting(false);
     }

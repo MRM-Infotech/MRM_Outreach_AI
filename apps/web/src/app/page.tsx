@@ -1,7 +1,12 @@
+'use client';
+
 import Link from 'next/link';
 import { ArrowRight, Cpu, Download, Layers, Sparkles } from 'lucide-react';
+import { useAuth } from '@/lib/auth-context';
 
 export default function HomePage() {
+  const { isAuthenticated } = useAuth();
+
   return (
     <div className="min-h-screen bg-[#F5F6FB] text-[#181826] flex flex-col">
       <header className="border-b border-[#E4E6F1] bg-white px-6 py-4">
@@ -25,15 +30,21 @@ export default function HomePage() {
             <Link href="/contact" className="hover:text-[#181826] transition">
               Contact
             </Link>
-            <Link href="/login" className="hover:text-[#181826] transition">
-              Login
-            </Link>
-            <Link
-              href="/dashboard"
-              className="rounded-lg bg-[#3B2FD9] px-4 py-2 text-white shadow-xs hover:bg-[#2F24B8] transition"
-            >
-              Dashboard
-            </Link>
+            {isAuthenticated ? (
+              <Link
+                href="/dashboard"
+                className="rounded-lg bg-[#3B2FD9] px-4 py-2 text-white shadow-xs hover:bg-[#2F24B8] transition"
+              >
+                Dashboard
+              </Link>
+            ) : (
+              <Link
+                href="/login"
+                className="rounded-lg bg-[#3B2FD9] px-4 py-2 text-white shadow-xs hover:bg-[#2F24B8] transition"
+              >
+                Sign In
+              </Link>
+            )}
           </nav>
         </div>
       </header>
@@ -54,18 +65,28 @@ export default function HomePage() {
         </p>
 
         <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+          {isAuthenticated ? (
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#3B2FD9] px-7 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-[#2F24B8] transition"
+            >
+              Go to Dashboard
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          ) : (
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#3B2FD9] px-7 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-[#2F24B8] transition"
+            >
+              Sign In to Workspace
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          )}
           <Link
-            href="/login"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#3B2FD9] px-7 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-[#2F24B8] transition"
-          >
-            Sign In to Workspace
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
-          <Link
-            href="/search"
+            href="/features"
             className="inline-flex items-center gap-2 rounded-xl border border-[#E4E6F1] bg-white px-7 py-3.5 text-sm font-semibold text-[#181826] hover:bg-[#FAFBFD] transition"
           >
-            Open Lead Finder
+            Explore Features
           </Link>
         </div>
 
