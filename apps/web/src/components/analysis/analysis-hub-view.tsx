@@ -1,326 +1,340 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { z } from 'zod';
 import {
-  getAnalysisOverview,
-  AnalysisOverview,
-  LeadWithAnalysis,
-  runLeadAiAnalysis,
-} from '@/lib/analysis-api';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import { LeadDetailSheet } from '@/components/leads/lead-detail-sheet';
-import {
-  Sparkles,
-  Search,
-  Globe,
-  Gauge,
-  CheckCircle2,
-  AlertCircle,
-  Loader2,
+  AlertTriangle,
   ExternalLink,
-  Cpu,
-  Layers,
-  ArrowUpRight,
+  FileSearch,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
-import { toast } from 'sonner';
+import { leadSchema, type LeadRecord } from '@/contracts';
+import { apiRequest } from '@/lib/api-client';
+import { useCan } from '@/lib/auth-context';
+import { Button } from '@/components/ui/button';
+import {
+  EmptyState,
+  ErrorState,
+  LoadingSkeleton,
+  StatusChip,
+} from '@/components/ui/StatePanels';
+import { useToast } from '@/components/ui/ToastProvider';
+
+const auditsListSchema = z.union([
+  z.array(leadSchema),
+  z.object({ data: z.array(leadSchema).default([]) }).transform((v) => v.data),
+  z.object({ leads: z.array(leadSchema).default([]) }).transform((v) => v.leads),
+]);
 
 export function AnalysisHubView() {
-  const [data, setData] = useState<AnalysisOverview | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [analyzingLeadId, setAnalyzingLeadId] = useState<string | null>(null);
-  const [selectedLead, setSelectedLead] = useState<any | null>(null);
-  const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const canRunAudit = useCan('audits:run');
+  const toast = useToast();
 
-  const loadData = async () => {
-    try {
-      setIsLoading(true);
-      const res = await getAnalysisOverview();
-      setData(res);
-    } catch {
-      toast.error('Failed to load analysis overview');
-    } finally {
-      setIsLoading(false);
+  const [leads, setLeads] = useState<LeadRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [requestId, setRequestId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [severityFilter, setSeverityFilter] = useState<'' | 'high' | 'medium' | 'low'>('');
+  const [runningLeadId, setRunningLeadId] = useState<string | null>(null);
+
+  const loadAudits = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    const res = await apiRequest('/ai-analysis', {
+      method: 'GET',
+      schema: auditsListSchema,
+    });
+    if (res.ok && res.data) {
+      setLeads(res.data);
+    } else {
+      setError(res.error);
+      setRequestId(res.requestId);
     }
-  };
-
-  useEffect(() => {
-    loadData();
+    setLoading(false);
   }, []);
 
-  const handleQuickAnalyze = async (leadId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    try {
-      setAnalyzingLeadId(leadId);
-      await runLeadAiAnalysis(leadId, true);
-      toast.success('AI Audit completed!');
-      await loadData();
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to analyze lead');
-    } finally {
-      setAnalyzingLeadId(null);
+  useEffect(() => {
+    void loadAudits();
+  }, [loadAudits]);
+
+  const handleRunFreshAudit = async (leadId: string, name: string) => {
+    if (!canRunAudit || runningLeadId) return;
+    setRunningLeadId(leadId);
+    const res = await apiRequest(`/ai-analysis/lead/${encodeURIComponent(leadId)}`, {
+      method: 'POST',
+      body: { forceFresh: true },
+    });
+    setRunningLeadId(null);
+
+    if (res.ok) {
+      toast.success(`Fresh AI website audit completed for ${name}.`);
+      await loadAudits();
+    } else {
+      toast.error(res.error ?? 'Could not run AI website audit.');
     }
   };
 
-  const openLeadDrawer = (lead: LeadWithAnalysis) => {
-    setSelectedLead(lead);
-    setIsSheetOpen(true);
-  };
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return leads.filter((lead) => {
+      if (q) {
+        const hay = [lead.businessName, lead.website, lead.city, lead.businessCategory]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (severityFilter) {
+        const latest = lead.websiteAudits[0];
+        if (!latest?.findings.some((f) => f.severity === severityFilter)) return false;
+      }
+      return true;
+    });
+  }, [leads, search, severityFilter]);
 
-  const filteredLeads = (data?.leads || []).filter((l) => {
-    const q = searchQuery.toLowerCase();
-    return (
-      l.businessName.toLowerCase().includes(q) ||
-      (l.businessCategory && l.businessCategory.toLowerCase().includes(q)) ||
-      (l.location && l.location.toLowerCase().includes(q))
-    );
-  });
+  const summary = useMemo(() => {
+    let highFindings = 0;
+    let scoreSum = 0;
+    let scoreCount = 0;
+    let missingHttps = 0;
 
-  const metrics = data?.metrics || {
-    totalLeads: 0,
-    totalAnalyzed: 0,
-    totalPending: 0,
-    avgSeoScore: 0,
-    highPriorityCount: 0,
-  };
+    for (const l of leads) {
+      const a = l.websiteAudits[0];
+      if (!a) continue;
+      highFindings += a.findings.filter((f) => f.severity === 'high').length;
+      if (typeof a.performanceScore === 'number') {
+        scoreSum += a.performanceScore;
+        scoreCount += 1;
+      }
+      if (a.hasHttps === false) missingHttps += 1;
+    }
+
+    return {
+      audited: leads.length,
+      highFindings,
+      avgPerf: scoreCount > 0 ? Math.round(scoreSum / scoreCount) : null,
+      missingHttps,
+    };
+  }, [leads]);
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600/20 text-indigo-400 border border-indigo-500/30">
-              <Sparkles className="h-4 w-4" />
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight text-neutral-100">AI Intelligence Hub</h1>
-          </div>
-          <p className="text-sm text-neutral-400 mt-1">
-            Automated Website Audit, Gemini 2.0 Business Intelligence, and High-Converting Value Angles.
+          <h1 className="font-headline text-2xl font-bold tracking-tight text-[#1B1B24]">
+            AI Website Audits
+          </h1>
+          <p className="mt-1 text-sm text-[#464555]">
+            Inspect evidence-backed website gaps before drafting outreach emails. Viewing a report never re-triggers AI spending.
           </p>
         </div>
+        <Button variant="secondary" size="sm" onClick={loadAudits}>
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          Refresh Audits
+        </Button>
       </div>
 
-      {/* Colorful 4-KPI Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Analyzed Leads */}
-        <Card className="border-neutral-800 bg-neutral-900/80 p-4 relative overflow-hidden">
-          <div className="absolute top-0 left-0 w-1 h-full bg-indigo-500" />
-          <div className="flex items-center justify-between text-neutral-400 text-xs font-medium">
-            <span>Analyzed Prospects</span>
-            <div className="p-1.5 rounded-md bg-indigo-500/10 text-indigo-400">
-              <Cpu className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-bold text-white">{metrics.totalAnalyzed}</div>
-          <div className="text-[11px] text-neutral-500 mt-1">{metrics.totalLeads} total prospects</div>
-        </Card>
-
-        {/* High-Opportunity Leads */}
-        <Card className="border-neutral-800 bg-neutral-900/80 p-4 relative overflow-hidden">
-          <div className="absolute top-0 left-0 w-1 h-full bg-amber-500" />
-          <div className="flex items-center justify-between text-neutral-400 text-xs font-medium">
-            <span>High-Priority Needs</span>
-            <div className="p-1.5 rounded-md bg-amber-500/10 text-amber-400">
-              <Sparkles className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-bold text-amber-400">{metrics.highPriorityCount}</div>
-          <div className="text-[11px] text-neutral-500 mt-1">Prime candidates for outreach</div>
-        </Card>
-
-        {/* Average SEO Score */}
-        <Card className="border-neutral-800 bg-neutral-900/80 p-4 relative overflow-hidden">
-          <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500" />
-          <div className="flex items-center justify-between text-neutral-400 text-xs font-medium">
-            <span>Avg. SEO Score</span>
-            <div className="p-1.5 rounded-md bg-emerald-500/10 text-emerald-400">
-              <Gauge className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-bold text-emerald-400">{metrics.avgSeoScore}/100</div>
-          <div className="text-[11px] text-neutral-500 mt-1">Across audited prospect sites</div>
-        </Card>
-
-        {/* Pending Audit Leads */}
-        <Card className="border-neutral-800 bg-neutral-900/80 p-4 relative overflow-hidden">
-          <div className="absolute top-0 left-0 w-1 h-full bg-blue-500" />
-          <div className="flex items-center justify-between text-neutral-400 text-xs font-medium">
-            <span>Pending Audits</span>
-            <div className="p-1.5 rounded-md bg-blue-500/10 text-blue-400">
-              <Layers className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-bold text-blue-400">{metrics.totalPending}</div>
-          <div className="text-[11px] text-neutral-500 mt-1">Ready for 1-click scan</div>
-        </Card>
+      {/* KPI Strip */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border border-[#E3E0F4] bg-white p-4">
+          <p className="text-xs font-medium text-[#464555]">Audited Websites</p>
+          <p className="mt-1 font-headline text-2xl font-bold text-[#1B1B24]">{summary.audited}</p>
+        </div>
+        <div className="rounded-xl border border-[#E3E0F4] bg-white p-4">
+          <p className="text-xs font-medium text-[#464555]">High-Severity Gaps</p>
+          <p className="mt-1 font-headline text-2xl font-bold text-[#93000A]">{summary.highFindings}</p>
+        </div>
+        <div className="rounded-xl border border-[#E3E0F4] bg-white p-4">
+          <p className="text-xs font-medium text-[#464555]">Avg Performance Score</p>
+          <p className="mt-1 font-headline text-2xl font-bold text-[#3525CD]">
+            {summary.avgPerf !== null ? `${summary.avgPerf}/100` : '—'}
+          </p>
+        </div>
+        <div className="rounded-xl border border-[#E3E0F4] bg-white p-4">
+          <p className="text-xs font-medium text-[#464555]">Missing HTTPS</p>
+          <p className="mt-1 font-headline text-2xl font-bold text-[#78350F]">{summary.missingHttps}</p>
+        </div>
       </div>
 
-      {/* Search & Filter Bar */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="relative w-full max-w-sm">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-500" />
-          <Input
-            placeholder="Search business, industry, location..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 bg-neutral-900 border-neutral-800 text-neutral-100 placeholder:text-neutral-500 focus-visible:ring-indigo-500"
+      {/* Filter Bar */}
+      <div className="flex flex-col gap-3 rounded-xl border border-[#E3E0F4] bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex-1 max-w-md">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#464555]"
+            aria-hidden="true"
+          />
+          <label htmlFor="audit-search" className="sr-only">
+            Search audited businesses
+          </label>
+          <input
+            id="audit-search"
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Filter by business name, website, or city..."
+            className="w-full rounded-lg border border-[#E3E0F4] bg-[#F8F7FC] py-2 pr-3 pl-9 text-sm text-[#1B1B24]"
           />
         </div>
+
+        <div className="flex items-center gap-2">
+          <label htmlFor="audit-severity-filter" className="text-xs font-medium text-[#464555]">
+            Severity:
+          </label>
+          <select
+            id="audit-severity-filter"
+            value={severityFilter}
+            onChange={(e) => setSeverityFilter(e.target.value as '' | 'high' | 'medium' | 'low')}
+            className="rounded-lg border border-[#E3E0F4] bg-white px-3 py-2 text-xs text-[#1B1B24]"
+          >
+            <option value="">All findings</option>
+            <option value="high">High severity</option>
+            <option value="medium">Medium severity</option>
+            <option value="low">Low severity</option>
+          </select>
+        </div>
       </div>
 
-      {/* Main Analysis Table */}
-      <Card className="border-neutral-800 bg-neutral-900/80 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-neutral-300">
-            <thead className="bg-neutral-950/60 text-xs uppercase text-neutral-400 border-b border-neutral-800">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Business Prospect</th>
-                <th className="px-4 py-3 font-semibold">Website & Audit</th>
-                <th className="px-4 py-3 font-semibold">SEO & Performance</th>
-                <th className="px-4 py-3 font-semibold">Key Detected Need</th>
-                <th className="px-4 py-3 font-semibold text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-800/60">
-              {isLoading ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-neutral-500">
-                    <Loader2 className="mx-auto h-6 w-6 animate-spin text-indigo-400 mb-2" />
-                    Loading intelligence data...
-                  </td>
-                </tr>
-              ) : filteredLeads.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-neutral-500">
-                    No leads found matching your criteria.
-                  </td>
-                </tr>
-              ) : (
-                filteredLeads.map((lead) => {
-                  const latestAudit = lead.websiteAudits?.[0] || lead.aiAnalyses?.[0]?.websiteAudit;
-                  const latestAnalysis = lead.aiAnalyses?.[0];
-                  const isAuditing = analyzingLeadId === lead.id;
-
-                  return (
-                    <tr
-                      key={lead.id}
-                      onClick={() => openLeadDrawer(lead)}
-                      className="hover:bg-neutral-800/40 cursor-pointer transition-colors"
-                    >
-                      {/* Business Info */}
-                      <td className="px-4 py-3.5">
-                        <div className="font-medium text-white">{lead.businessName}</div>
-                        <div className="text-xs text-neutral-400 flex items-center gap-1.5 mt-0.5">
-                          <span>{lead.businessCategory || 'General'}</span>
-                          {lead.location && (
-                            <>
-                              <span>•</span>
-                              <span>{lead.location}</span>
-                            </>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Website */}
-                      <td className="px-4 py-3.5">
-                        {lead.website ? (
-                          <a
-                            href={lead.website.startsWith('http') ? lead.website : `https://${lead.website}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center text-xs text-blue-400 hover:underline max-w-[180px] truncate"
-                          >
-                            <Globe className="mr-1 h-3.5 w-3.5 shrink-0" />
-                            {lead.website.replace(/^https?:\/\//, '')}
-                            <ExternalLink className="ml-1 h-2.5 w-2.5 shrink-0 opacity-70" />
-                          </a>
-                        ) : (
-                          <Badge variant="outline" className="text-[11px] border-amber-900/50 text-amber-400 bg-amber-950/20">
-                            No Website
-                          </Badge>
-                        )}
-                      </td>
-
-                      {/* SEO & Performance */}
-                      <td className="px-4 py-3.5">
-                        {latestAudit ? (
-                          <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-950 text-indigo-300 border border-indigo-800">
-                              SEO: {latestAudit.seoScore ?? 0}
-                            </span>
-                            <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
-                                (latestAudit.performanceScore || 0) >= 80
-                                  ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                                  : 'bg-amber-950 text-amber-300 border border-amber-800'
-                              }`}
-                            >
-                              Perf: {latestAudit.performanceScore ?? 0}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-neutral-500 italic">Not audited</span>
-                        )}
-                      </td>
-
-                      {/* Key Need */}
-                      <td className="px-4 py-3.5 max-w-xs">
-                        <p className="text-xs text-neutral-300 truncate">
-                          {latestAnalysis?.identifiedProblems?.[0] ||
-                            lead.problem ||
-                            'Website redesign & booking automation'}
-                        </p>
-                      </td>
-
-                      {/* Action */}
-                      <td className="px-4 py-3.5 text-right">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={(e) => handleQuickAnalyze(lead.id, e)}
-                          disabled={isAuditing}
-                          className="text-xs h-7 border-indigo-700/50 bg-indigo-950/30 text-indigo-200 hover:bg-indigo-900/50"
-                        >
-                          {isAuditing ? (
-                            <>
-                              <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-                              Scanning...
-                            </>
-                          ) : latestAnalysis ? (
-                            'View Report'
-                          ) : (
-                            <>
-                              <Sparkles className="mr-1 h-3 w-3 text-amber-300" />
-                              Analyze
-                            </>
-                          )}
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      {/* Lead Detail Sheet with AI Intelligence Tab */}
-      {selectedLead && (
-        <LeadDetailSheet
-          lead={selectedLead}
-          open={isSheetOpen}
-          onOpenChange={(open) => {
-            setIsSheetOpen(open);
-            if (!open) loadData();
-          }}
-          onLeadUpdated={loadData}
+      {/* Results */}
+      {loading ? (
+        <LoadingSkeleton rows={4} />
+      ) : error ? (
+        <ErrorState message={error} requestId={requestId} onRetry={loadAudits} />
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          title="No website audits found"
+          description="Select a lead from the Leads Directory to run an evidence-backed website audit."
+          action={
+            <Link
+              href="/leads"
+              className="inline-flex min-h-[40px] items-center rounded-lg bg-[#3525CD] px-4 py-2 text-xs font-medium text-white hover:bg-[#2B1EB0]"
+            >
+              Browse Leads
+            </Link>
+          }
         />
+      ) : (
+        <div className="space-y-4">
+          {filtered.map((lead) => {
+            const latest = lead.websiteAudits[0];
+            const findings = latest?.findings ?? [];
+            return (
+              <article
+                key={lead.id}
+                className="rounded-xl border border-[#E3E0F4] bg-white p-5 space-y-4"
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <ShieldCheck className="h-4 w-4 text-[#3525CD]" aria-hidden="true" />
+                      <h2 className="font-headline text-base font-semibold text-[#1B1B24]">
+                        {lead.businessName}
+                      </h2>
+                      <StatusChip tone="info" label={`${findings.length} evidence items`} />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-[#464555]">
+                      {lead.website && (
+                        <a
+                          href={lead.website.startsWith('http') ? lead.website : `https://${lead.website}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[#3525CD] hover:underline"
+                        >
+                          <span>{lead.website}</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      )}
+                      {lead.city && <span>{lead.city}</span>}
+                      {latest?.performanceScore !== null && latest?.performanceScore !== undefined && (
+                        <span className="font-mono">Perf: {latest.performanceScore}</span>
+                      )}
+                      {latest?.seoScore !== null && latest?.seoScore !== undefined && (
+                        <span className="font-mono">SEO: {latest.seoScore}</span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Separated View Report vs Run Fresh Audit */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/analysis/${encodeURIComponent(lead.id)}`}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#3525CD] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2B1EB0] sm:min-h-[34px]"
+                    >
+                      <FileSearch className="h-3.5 w-3.5" aria-hidden="true" />
+                      View Report
+                    </Link>
+                    {canRunAudit && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        loading={runningLeadId === lead.id}
+                        loadingText="Auditing..."
+                        onClick={() => handleRunFreshAudit(lead.id, lead.businessName)}
+                      >
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        Run Fresh Audit
+                      </Button>
+                    )}
+                    <Link
+                      href={`/leads/${encodeURIComponent(lead.id)}`}
+                      className="inline-flex min-h-[44px] items-center rounded-lg border border-[#E3E0F4] bg-white px-3 py-2 text-xs font-medium text-[#1B1B24] hover:bg-[#F5F2FF] sm:min-h-[34px]"
+                    >
+                      Lead Detail
+                    </Link>
+                  </div>
+                </div>
+
+                {findings.length > 0 && (
+                  <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                    {findings.slice(0, 4).map((f, idx) => (
+                      <div
+                        key={f.id ?? f.evidenceId ?? idx}
+                        className="rounded-lg border border-[#E3E0F4] bg-[#F8F7FC] p-3 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-[#1B1B24]">{f.claim}</span>
+                          <div className="flex items-center gap-1.5">
+                            <StatusChip
+                              tone={
+                                f.severity === 'high'
+                                  ? 'danger'
+                                  : f.severity === 'medium'
+                                    ? 'warning'
+                                    : 'info'
+                              }
+                              label={f.severity.toUpperCase()}
+                            />
+                            {f.evidenceId && (
+                              <span className="rounded bg-[#EAE6F4] px-1.5 py-0.5 font-mono text-[10px] text-[#464555]">
+                                {f.evidenceId}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {f.evidenceSnippet && (
+                          <p className="mt-1 font-mono text-[11px] text-[#464555]">
+                            {f.evidenceSnippet}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {latest?.hasHttps === false && (
+                  <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#93000A]">
+                    <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                    Site does not enforce HTTPS
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
       )}
     </div>
   );
