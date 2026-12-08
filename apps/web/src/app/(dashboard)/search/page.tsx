@@ -3,9 +3,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { z } from 'zod';
-import { Compass, Grid3x3, MapPin, Play } from 'lucide-react';
+import { Compass, Download, Grid3x3, MapPin, Play, Sparkles } from 'lucide-react';
 import { searchRunSchema, type SearchRunRecord } from '@/contracts';
-import { apiRequest } from '@/lib/api-client';
+import { apiRequest, downloadAuthenticatedBlob } from '@/lib/api-client';
 import { useCan } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
 import {
@@ -41,6 +41,24 @@ export default function AreaSearchPage() {
   const [excludeFunctionalWebsites, setExcludeFunctionalWebsites] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+
+  // Prompt & Location Lead Discovery state
+  const [discoverPrompt, setDiscoverPrompt] = useState('');
+  const [discoverNiche, setDiscoverNiche] = useState('');
+  const [discoverLocation, setDiscoverLocation] = useState('');
+  const [discoverLimit, setDiscoverLimit] = useState(15);
+  const [discovering, setDiscovering] = useState(false);
+  const [discoveredLeads, setDiscoveredLeads] = useState<
+    Array<{
+      id: string;
+      businessName: string;
+      businessEmail?: string | null;
+      businessPhone?: string | null;
+      website?: string | null;
+      location?: string | null;
+    }>
+  >([]);
+  const [discoverProvider, setDiscoverProvider] = useState<string | null>(null);
 
   const [runs, setRuns] = useState<SearchRunRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -83,6 +101,62 @@ export default function AreaSearchPage() {
       <ForbiddenState message="Starting area lead searches requires Manager or Admin permissions." />
     );
   }
+
+  const handleDiscoverLeads = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!discoverNiche.trim() || !discoverLocation.trim()) {
+      toast.error('Please enter both Niche and Location.');
+      return;
+    }
+    setDiscovering(true);
+    const res = await apiRequest<{
+      provider?: string;
+      totalFound?: number;
+      totalSaved?: number;
+      leads?: Array<{
+        id: string;
+        businessName: string;
+        businessEmail?: string | null;
+        businessPhone?: string | null;
+        website?: string | null;
+        location?: string | null;
+      }>;
+    }>('/leads/discover', {
+      method: 'POST',
+      body: {
+        prompt: discoverPrompt.trim() || undefined,
+        niche: discoverNiche.trim(),
+        location: discoverLocation.trim(),
+        limit: discoverLimit,
+      },
+      timeoutMs: 30000,
+    });
+    setDiscovering(false);
+    if (res.ok && res.data) {
+      setDiscoveredLeads(res.data.leads ?? []);
+      setDiscoverProvider(res.data.provider ?? null);
+      toast.success(
+        `Found ${res.data.totalFound ?? 0} leads (${res.data.totalSaved ?? 0} new saved).`,
+      );
+    } else {
+      toast.error(res.error ?? 'Lead discovery failed.');
+    }
+  };
+
+  const handleExportFormat = async (format: 'xlsx' | 'csv') => {
+    const params = new URLSearchParams({ format });
+    if (discoverNiche.trim()) params.set('niche', discoverNiche.trim());
+    if (discoverLocation.trim()) params.set('location', discoverLocation.trim());
+    const result = await downloadAuthenticatedBlob(
+      `/leads/export?${params.toString()}`,
+      `mrm-outreach-leads.${format}`,
+    );
+    if (result.ok) {
+      toast.success(`Exported leads as ${format.toUpperCase()}.`);
+    } else {
+      toast.error(result.error ?? `Failed to export ${format.toUpperCase()}.`);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,6 +230,144 @@ export default function AreaSearchPage() {
           gapId="GAP-F3-04"
         />
       )}
+
+      {/* Prompt & Location Lead Discovery */}
+      <section className="rounded-xl border border-[#E3E0F4] bg-white p-5 space-y-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-[#3525CD]" aria-hidden="true" />
+            <h2 className="font-headline text-sm font-semibold text-[#1B1B24]">
+              Prompt &amp; Location Lead Generator
+            </h2>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleExportFormat('xlsx')}
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Export Excel (.xlsx)
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleExportFormat('csv')}
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Export CSV
+            </Button>
+          </div>
+        </div>
+
+        <form onSubmit={handleDiscoverLeads} className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+            <div className="md:col-span-2">
+              <label htmlFor="discover-prompt" className="mb-1 block text-xs font-medium text-[#1B1B24]">
+                Custom Prompt (Optional)
+              </label>
+              <input
+                id="discover-prompt"
+                type="text"
+                value={discoverPrompt}
+                onChange={(e) => setDiscoverPrompt(e.target.value)}
+                placeholder="e.g. Dental clinics needing modern booking websites"
+                className="w-full rounded-lg border border-[#E3E0F4] bg-white px-3 py-2 text-sm text-[#1B1B24]"
+              />
+            </div>
+            <div>
+              <label htmlFor="discover-niche" className="mb-1 block text-xs font-medium text-[#1B1B24]">
+                Niche / Industry <span className="text-[#93000A]">*</span>
+              </label>
+              <input
+                id="discover-niche"
+                type="text"
+                value={discoverNiche}
+                onChange={(e) => setDiscoverNiche(e.target.value)}
+                placeholder="e.g. Dental Clinic"
+                className="w-full rounded-lg border border-[#E3E0F4] bg-white px-3 py-2 text-sm text-[#1B1B24]"
+              />
+            </div>
+            <div>
+              <label htmlFor="discover-location" className="mb-1 block text-xs font-medium text-[#1B1B24]">
+                Location <span className="text-[#93000A]">*</span>
+              </label>
+              <input
+                id="discover-location"
+                type="text"
+                value={discoverLocation}
+                onChange={(e) => setDiscoverLocation(e.target.value)}
+                placeholder="e.g. Sylhet, Bangladesh"
+                className="w-full rounded-lg border border-[#E3E0F4] bg-white px-3 py-2 text-sm text-[#1B1B24]"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <label htmlFor="discover-limit" className="text-xs font-medium text-[#464555]">
+                Lead Count:
+              </label>
+              <input
+                id="discover-limit"
+                type="number"
+                min={1}
+                max={30}
+                value={discoverLimit}
+                onChange={(e) => setDiscoverLimit(Number(e.target.value) || 15)}
+                className="w-20 rounded-lg border border-[#E3E0F4] bg-white px-2.5 py-1.5 text-sm text-[#1B1B24]"
+              />
+              {discoverProvider && (
+                <span className="rounded-full bg-[#F5F2FF] px-2.5 py-0.5 text-[11px] font-medium text-[#3525CD]">
+                  Engine: {discoverProvider}
+                </span>
+              )}
+            </div>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={discovering}
+              loadingText="Finding Leads..."
+            >
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              Find Leads
+            </Button>
+          </div>
+        </form>
+
+        {discoveredLeads.length > 0 && (
+          <div className="overflow-x-auto rounded-lg border border-[#E3E0F4]">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#FAF9FE] text-[#464555]">
+                <tr>
+                  <th className="px-3 py-2 font-semibold">Company</th>
+                  <th className="px-3 py-2 font-semibold">Email</th>
+                  <th className="px-3 py-2 font-semibold">Phone</th>
+                  <th className="px-3 py-2 font-semibold">Website</th>
+                  <th className="px-3 py-2 font-semibold">Location</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#ECEAF8]">
+                {discoveredLeads.map((lead) => (
+                  <tr key={lead.id} className="hover:bg-[#FAF9FE]">
+                    <td className="px-3 py-2 font-medium text-[#1B1B24]">
+                      <Link href={`/leads/${lead.id}`} className="hover:text-[#3525CD] hover:underline">
+                        {lead.businessName}
+                      </Link>
+                    </td>
+                    <td className="px-3 py-2 text-[#464555]">{lead.businessEmail || '—'}</td>
+                    <td className="px-3 py-2 text-[#464555]">{lead.businessPhone || '—'}</td>
+                    <td className="px-3 py-2 text-[#464555]">{lead.website || '—'}</td>
+                    <td className="px-3 py-2 text-[#464555]">{lead.location || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       {/* Search Form */}
       <section className="rounded-xl border border-[#E3E0F4] bg-white p-5">

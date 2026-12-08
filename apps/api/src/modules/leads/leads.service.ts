@@ -9,6 +9,7 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { EmailAnalyzerService } from './services/email-analyzer.service';
 import { LeadStatus, Prisma, UserRole, VerificationStatus } from '@prisma/client';
 import { maskEmailAddress } from '../../common/utils/permissions.util';
+import { generateLeadsXlsxBuffer } from './services/xlsx-export.service';
 import { CreateLeadDto } from './dto/create-lead.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 import { QueryLeadsDto } from './dto/query-leads.dto';
@@ -756,6 +757,61 @@ export class LeadsService {
     });
 
     return `\uFEFF${csvContent}`; // UTF-8 BOM for Excel
+  }
+
+  async exportXlsx(
+    query: QueryLeadsDto,
+    leadIds?: string[],
+    orgId?: string,
+    userId?: string,
+  ): Promise<Buffer> {
+    const organizationId = await this.getOrCreateDefaultOrgId(orgId);
+    const where: Prisma.LeadWhereInput = {
+      organizationId,
+      deletedAt: null,
+    };
+
+    if (leadIds && leadIds.length > 0) {
+      where.id = { in: leadIds };
+    } else {
+      if (query.status) where.status = query.status;
+      if (query.category && query.category !== 'ALL') where.businessCategory = query.category;
+      if (query.location && query.location !== 'ALL') where.location = query.location;
+      if (query.hasEmail === 'true') where.businessEmail = { not: null };
+      else if (query.hasEmail === 'false') where.businessEmail = null;
+      if (query.hasWebsite === 'true') where.website = { not: null };
+      else if (query.hasWebsite === 'false') where.website = null;
+      if (query.search && query.search.trim()) {
+        const s = query.search.trim();
+        where.OR = [
+          { businessName: { contains: s, mode: 'insensitive' } },
+          { businessEmail: { contains: s, mode: 'insensitive' } },
+          { location: { contains: s, mode: 'insensitive' } },
+          { businessCategory: { contains: s, mode: 'insensitive' } },
+        ];
+      }
+    }
+
+    const leads = await this.prisma.withWorkspace(organizationId, (tx) =>
+      tx.lead.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: 2000,
+      }),
+    );
+
+    const { buffer } = await generateLeadsXlsxBuffer({ leads });
+
+    await this.auditLogs.record({
+      organizationId,
+      userId,
+      action: 'LEADS_EXPORTED_XLSX',
+      entityType: 'Lead',
+      entityId: 'export',
+      metadata: { rowCount: leads.length },
+    });
+
+    return buffer;
   }
 
   async validateLeadEmails(

@@ -16,6 +16,7 @@ import { UserRole } from '@prisma/client';
 import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { LeadsService } from './leads.service';
+import { LeadDiscoveryService } from './services/lead-discovery.service';
 import { CreateLeadDto } from './dto/create-lead.dto';
 import { QueryLeadsDto } from './dto/query-leads.dto';
 import {
@@ -36,7 +37,10 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 
 @Controller('leads')
 export class LeadsController {
-  constructor(private readonly leadsService: LeadsService) {}
+  constructor(
+    private readonly leadsService: LeadsService,
+    private readonly leadDiscoveryService: LeadDiscoveryService,
+  ) {}
 
   @Get()
   findAll(
@@ -54,16 +58,47 @@ export class LeadsController {
   }
 
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
+  @Post('discover')
+  discoverLeads(
+    @Body() body: { prompt?: string; niche: string; location: string; limit?: number; targetUrls?: string[] },
+    @CurrentAuth() auth: AuthContext,
+  ) {
+    return this.leadDiscoveryService.discoverAndSaveLeads(auth.organizationId, auth.userId, body);
+  }
+
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Get('export')
-  async exportCsv(
+  async exportLeads(
     @Query(new ZodValidationPipe(queryLeadsZodSchema)) query: QueryLeadsZodDto,
     @Query('leadIds') leadIdsStr?: string,
+    @Query('format') format: 'xlsx' | 'csv' = 'csv',
+    @Query('niche') niche?: string,
     @CurrentAuth() auth?: AuthContext,
     @Res() res?: Response,
   ) {
     const leadIds = leadIdsStr ? leadIdsStr.split(',').filter(Boolean) : undefined;
+    const effectiveQuery = niche ? { ...query, category: niche } : query;
+
+    if (format === 'xlsx') {
+      const buffer = await this.leadsService.exportXlsx(
+        effectiveQuery,
+        leadIds,
+        auth?.organizationId,
+        auth?.userId,
+      );
+      if (res) {
+        res.setHeader(
+          'Content-Type',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        );
+        res.setHeader('Content-Disposition', 'attachment; filename="mrm-outreach-leads.xlsx"');
+        return res.status(200).send(buffer);
+      }
+      return buffer;
+    }
+
     const csvData = await this.leadsService.exportCsv(
-      query,
+      effectiveQuery,
       leadIds,
       auth?.organizationId,
       auth?.userId,
@@ -72,7 +107,7 @@ export class LeadsController {
     if (res) {
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', 'attachment; filename="mrm-outreach-leads.csv"');
-      return res.status(200).send(csvData);
+      return res.status(200).send(`\uFEFF${csvData}`);
     }
     return csvData;
   }

@@ -14,7 +14,6 @@
     "typecheck": "turbo typecheck",
     "dev:web": "turbo dev --filter=web",
     "dev:api": "turbo dev --filter=api",
-    "dev:worker": "cd apps/worker && uvicorn app.main:app --reload --port 8001",
     "db:generate": "node node_modules/prisma/build/index.js generate --schema=packages/database/prisma",
     "db:validate": "node node_modules/prisma/build/index.js validate --schema=packages/database/prisma",
     "db:migrate": "node node_modules/prisma/build/index.js migrate dev --schema=packages/database/prisma",
