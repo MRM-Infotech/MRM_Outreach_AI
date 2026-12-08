@@ -21,6 +21,8 @@ import {
   Mail,
   Megaphone,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   ScrollText,
   Search,
   Server,
@@ -42,22 +44,22 @@ interface NavItem {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   permission: Permission;
-  section: 'workspace' | 'admin';
+  section: 'core' | 'outreach' | 'admin';
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: 'Home / Dashboard', href: '/dashboard', icon: Home, permission: 'dashboard:read', section: 'workspace' },
-  { label: 'Leads & CRM', href: '/leads', icon: Users, permission: 'leads:read', section: 'workspace' },
-  { label: 'Import Wizard', href: '/imports', icon: Upload, permission: 'imports:manage', section: 'workspace' },
-  { label: 'Area Search (Places)', href: '/search', icon: Compass, permission: 'search:run', section: 'workspace' },
-  { label: 'Templates Studio', href: '/templates', icon: FileSpreadsheet, permission: 'templates:manage', section: 'workspace' },
-  { label: 'Exports Manager', href: '/exports', icon: Download, permission: 'exports:manage', section: 'workspace' },
-  { label: 'AI Website Audits', href: '/analysis', icon: ShieldCheck, permission: 'audits:read', section: 'workspace' },
-  { label: 'Draft Review', href: '/email-studio', icon: Mail, permission: 'drafts:read', section: 'workspace' },
-  { label: 'Campaigns', href: '/campaigns', icon: Megaphone, permission: 'campaigns:read', section: 'workspace' },
-  { label: 'Intelligence & ML Hub', href: '/intelligence', icon: Cpu, permission: 'dashboard:read', section: 'workspace' },
-  { label: 'Prompt Agent', href: '/agent', icon: Bot, permission: 'agent:read', section: 'workspace' },
-  { label: 'Analytics', href: '/analytics', icon: BarChart3, permission: 'dashboard:read', section: 'workspace' },
+  { label: 'Home / Dashboard', href: '/dashboard', icon: Home, permission: 'dashboard:read', section: 'core' },
+  { label: 'Leads & CRM', href: '/leads', icon: Users, permission: 'leads:read', section: 'core' },
+  { label: 'Import Wizard', href: '/imports', icon: Upload, permission: 'imports:manage', section: 'core' },
+  { label: 'Area Search (Places)', href: '/search', icon: Compass, permission: 'search:run', section: 'core' },
+  { label: 'Templates Studio', href: '/templates', icon: FileSpreadsheet, permission: 'templates:manage', section: 'core' },
+  { label: 'Exports Manager', href: '/exports', icon: Download, permission: 'exports:manage', section: 'core' },
+  { label: 'AI Website Audits', href: '/analysis', icon: ShieldCheck, permission: 'audits:read', section: 'outreach' },
+  { label: 'Draft Review', href: '/email-studio', icon: Mail, permission: 'drafts:read', section: 'outreach' },
+  { label: 'Campaigns', href: '/campaigns', icon: Megaphone, permission: 'campaigns:read', section: 'outreach' },
+  { label: 'Intelligence & ML Hub', href: '/intelligence', icon: Cpu, permission: 'dashboard:read', section: 'outreach' },
+  { label: 'Prompt Agent', href: '/agent', icon: Bot, permission: 'agent:read', section: 'outreach' },
+  { label: 'Analytics', href: '/analytics', icon: BarChart3, permission: 'dashboard:read', section: 'outreach' },
   { label: 'Settings', href: '/settings', icon: Settings, permission: 'workspace:settings', section: 'admin' },
   { label: 'Sending Domains', href: '/sending-accounts', icon: Globe, permission: 'sending:manage', section: 'admin' },
   { label: 'Suppressions', href: '/suppressions', icon: Ban, permission: 'suppressions:manage', section: 'admin' },
@@ -94,6 +96,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { user, organization, role, permissions, logout, switchMockRole, isAuthenticated } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -120,9 +123,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     'Workspace';
 
   const visibleItems = NAV_ITEMS.filter((item) =>
-    isAuthenticated ? permissions.includes(item.permission) : item.section === 'workspace',
+    isAuthenticated ? permissions.includes(item.permission) : item.section !== 'admin',
   );
-  const workspaceItems = visibleItems.filter((i) => i.section === 'workspace');
+  const coreItems = visibleItems.filter((i) => i.section === 'core');
+  const outreachItems = visibleItems.filter((i) => i.section === 'outreach');
   const adminItems = visibleItems.filter((i) => i.section === 'admin');
 
   const initials = (user?.name || 'MR')
@@ -148,7 +152,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="flex min-h-screen w-full overflow-x-hidden bg-[#F5F6FB] text-[#181826]">
+    <div className="flex h-screen w-full overflow-hidden bg-[#F5F6FB] text-[#181826]">
       {mobileOpen && (
         <div
           onClick={() => setMobileOpen(false)}
@@ -161,30 +165,45 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <aside
         id="primary-navigation-drawer"
         aria-label="Primary navigation"
-        className={`fixed top-0 left-0 z-40 flex h-screen w-[260px] shrink-0 flex-col justify-between bg-[#161233] text-[#C8C5E2] transition-transform duration-200 ease-out lg:sticky ${
-          mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        }`}
+        className={`fixed inset-y-0 left-0 z-40 flex h-full shrink-0 flex-col justify-between bg-[#161233] text-[#C8C5E2] transition-all duration-200 ease-out lg:static ${
+          collapsed ? 'w-[76px]' : 'w-[260px]'
+        } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
         <div className="flex min-h-0 flex-1 flex-col">
-          {/* Brand Header */}
-          <div className="flex items-center justify-between px-4 pt-5 pb-4">
+          {/* Brand Header (shrink-0) */}
+          <div className={`flex shrink-0 items-center justify-between pt-5 pb-4 ${collapsed ? 'px-3 justify-center' : 'px-4'}`}>
             <Link
               href="/dashboard"
               onClick={() => setMobileOpen(false)}
-              className="flex items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-white"
+              title="MRM Outreach AI"
+              className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-white"
             >
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#635BFF] to-[#3B2FD9] text-white shadow-md">
                 <Layers className="h-5 w-5" aria-hidden="true" />
               </div>
-              <div className="min-w-0">
-                <p className="font-headline truncate text-[15px] font-bold tracking-tight text-white">
-                  MRM Outreach AI
-                </p>
-                <p className="truncate text-[11px] text-[#9E9AC0]">
-                  Outbound OS · MRM InfoTech
-                </p>
-              </div>
+              {!collapsed && (
+                <div className="min-w-0">
+                  <p className="font-headline truncate text-[15px] font-bold tracking-tight text-white">
+                    MRM Outreach AI
+                  </p>
+                  <p className="truncate text-[11px] text-[#9E9AC0]">
+                    Outbound OS · MRM InfoTech
+                  </p>
+                </div>
+              )}
             </Link>
+
+            {!collapsed && (
+              <button
+                type="button"
+                onClick={() => setCollapsed(true)}
+                aria-label="Collapse sidebar"
+                title="Collapse sidebar"
+                className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#9E9AC0] hover:bg-white/10 hover:text-white lg:inline-flex"
+              >
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
 
             <button
               type="button"
@@ -196,46 +215,40 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
 
-          {/* Workspace Selector */}
-          <div className="px-4 pb-4">
-            <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.06] px-3.5 py-2.5 text-xs font-medium text-white">
-              <span className="truncate">{organization?.name ?? 'Sylhet HQ Workspace'}</span>
-              <ChevronDown className="h-4 w-4 shrink-0 text-[#9E9AC0]" aria-hidden="true" />
+          {collapsed && (
+            <div className="hidden justify-center pb-3 lg:flex">
+              <button
+                type="button"
+                onClick={() => setCollapsed(false)}
+                aria-label="Expand sidebar"
+                title="Expand sidebar"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#9E9AC0] hover:bg-white/10 hover:text-white"
+              >
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              </button>
             </div>
-          </div>
+          )}
 
-          {/* Navigation Links */}
-          <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="Workspace sections">
-            {workspaceItems.map((item) => {
-              const Icon = item.icon;
-              const active = isActive(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMobileOpen(false)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`flex min-h-[40px] items-center gap-3 rounded-xl px-3.5 py-2 text-[13px] font-medium transition-colors ${
-                    active
-                      ? 'bg-[#3B2FD9] text-white shadow-sm'
-                      : 'text-[#C8C5E2] hover:bg-white/[0.07] hover:text-white'
-                  }`}
-                >
-                  <Icon
-                    className={`h-[17px] w-[17px] shrink-0 ${active ? 'text-white' : 'text-[#8F8BB8]'}`}
-                    aria-hidden="true"
-                  />
-                  <span className="truncate">{item.label}</span>
-                </Link>
-              );
-            })}
+          {/* Workspace Selector (shrink-0) */}
+          {!collapsed && (
+            <div className="shrink-0 px-4 pb-4">
+              <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.06] px-3.5 py-2.5 text-xs font-medium text-white">
+                <span className="truncate">{organization?.name ?? 'MRM InfoTech'}</span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-[#9E9AC0]" aria-hidden="true" />
+              </div>
+            </div>
+          )}
 
-            {adminItems.length > 0 && (
-              <div className="mt-4 space-y-1 border-t border-white/10 pt-3">
-                <p className="px-3.5 pb-1 text-[10px] font-semibold tracking-wider text-[#8F8BB8] uppercase">
-                  Administration
-                </p>
-                {adminItems.map((item) => {
+          {/* Independently Scrollable Navigation Links */}
+          <nav className="flex-1 space-y-4 overflow-y-auto px-3 pb-4" aria-label="Workspace sections">
+            {coreItems.length > 0 && (
+              <div className="space-y-1">
+                {!collapsed && (
+                  <p className="px-3.5 pb-1 text-[10px] font-semibold tracking-wider text-[#8F8BB8] uppercase">
+                    Core Workflow
+                  </p>
+                )}
+                {coreItems.map((item) => {
                   const Icon = item.icon;
                   const active = isActive(item.href);
                   return (
@@ -243,8 +256,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       key={item.href}
                       href={item.href}
                       onClick={() => setMobileOpen(false)}
+                      title={collapsed ? item.label : undefined}
                       aria-current={active ? 'page' : undefined}
-                      className={`flex min-h-[38px] items-center gap-3 rounded-xl px-3.5 py-2 text-[13px] font-medium transition-colors ${
+                      className={`flex min-h-[40px] items-center rounded-xl py-2 text-[13px] font-medium transition-colors ${
+                        collapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
+                      } ${
                         active
                           ? 'bg-[#3B2FD9] text-white shadow-sm'
                           : 'text-[#C8C5E2] hover:bg-white/[0.07] hover:text-white'
@@ -254,7 +270,79 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                         className={`h-[17px] w-[17px] shrink-0 ${active ? 'text-white' : 'text-[#8F8BB8]'}`}
                         aria-hidden="true"
                       />
-                      <span className="truncate">{item.label}</span>
+                      {!collapsed && <span className="truncate">{item.label}</span>}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+
+            {outreachItems.length > 0 && (
+              <div className="space-y-1 border-t border-white/10 pt-3">
+                {!collapsed && (
+                  <p className="px-3.5 pb-1 text-[10px] font-semibold tracking-wider text-[#8F8BB8] uppercase">
+                    Outreach &amp; AI
+                  </p>
+                )}
+                {outreachItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = isActive(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMobileOpen(false)}
+                      title={collapsed ? item.label : undefined}
+                      aria-current={active ? 'page' : undefined}
+                      className={`flex min-h-[40px] items-center rounded-xl py-2 text-[13px] font-medium transition-colors ${
+                        collapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
+                      } ${
+                        active
+                          ? 'bg-[#3B2FD9] text-white shadow-sm'
+                          : 'text-[#C8C5E2] hover:bg-white/[0.07] hover:text-white'
+                      }`}
+                    >
+                      <Icon
+                        className={`h-[17px] w-[17px] shrink-0 ${active ? 'text-white' : 'text-[#8F8BB8]'}`}
+                        aria-hidden="true"
+                      />
+                      {!collapsed && <span className="truncate">{item.label}</span>}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+
+            {adminItems.length > 0 && (
+              <div className="space-y-1 border-t border-white/10 pt-3">
+                {!collapsed && (
+                  <p className="px-3.5 pb-1 text-[10px] font-semibold tracking-wider text-[#8F8BB8] uppercase">
+                    Administration
+                  </p>
+                )}
+                {adminItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = isActive(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMobileOpen(false)}
+                      title={collapsed ? item.label : undefined}
+                      aria-current={active ? 'page' : undefined}
+                      className={`flex min-h-[38px] items-center rounded-xl py-2 text-[13px] font-medium transition-colors ${
+                        collapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
+                      } ${
+                        active
+                          ? 'bg-[#3B2FD9] text-white shadow-sm'
+                          : 'text-[#C8C5E2] hover:bg-white/[0.07] hover:text-white'
+                      }`}
+                    >
+                      <Icon
+                        className={`h-[17px] w-[17px] shrink-0 ${active ? 'text-white' : 'text-[#8F8BB8]'}`}
+                        aria-hidden="true"
+                      />
+                      {!collapsed && <span className="truncate">{item.label}</span>}
                     </Link>
                   );
                 })}
@@ -263,13 +351,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
 
-        {/* Sidebar Profile Footer */}
-        <div className="border-t border-white/10 bg-[#120F2B] p-3.5">
-          <div className="flex items-center justify-between gap-2">
+        {/* Sidebar Profile Footer (shrink-0) */}
+        <div className="shrink-0 border-t border-white/10 bg-[#120F2B] p-3.5">
+          <div className={`flex items-center gap-2 ${collapsed ? 'flex-col justify-center' : 'justify-between'}`}>
             <Link
               href="/settings/profile"
               onClick={() => setMobileOpen(false)}
-              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1 hover:bg-white/5"
+              title={collapsed ? `${user?.name ?? 'User'} (${role.toLowerCase()})` : undefined}
+              className={`flex min-w-0 items-center gap-2.5 rounded-lg p-1 hover:bg-white/5 ${collapsed ? 'justify-center' : 'flex-1'}`}
             >
               <div
                 aria-hidden="true"
@@ -277,14 +366,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               >
                 {initials}
               </div>
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-white">
-                  {user?.name ?? 'NR NaHiD'}
-                </p>
-                <p className="truncate text-[11px] text-[#9E9AC0] capitalize">
-                  {role.toLowerCase()}
-                </p>
-              </div>
+              {!collapsed && (
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-white">
+                    {user?.name ?? 'Workspace User'}
+                  </p>
+                  <p className="truncate text-[11px] text-[#9E9AC0] capitalize">
+                    {role.toLowerCase()}
+                  </p>
+                </div>
+              )}
             </Link>
 
             {isAuthenticated ? (
@@ -311,10 +402,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      {/* Main Column */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* Main Column — Fixed Top Header + Independently Scrollable Main */}
+      <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top White Utility Header */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-[#E4E6F1] bg-white px-4 sm:px-6">
+        <header className="z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[#E4E6F1] bg-white px-4 sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <button
               type="button"
@@ -406,8 +497,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="min-w-0 flex-1">{children}</main>
-        <SiteFooter />
+        <main className="min-w-0 flex-1 overflow-y-auto">
+          {children}
+          <SiteFooter />
+        </main>
       </div>
     </div>
   );

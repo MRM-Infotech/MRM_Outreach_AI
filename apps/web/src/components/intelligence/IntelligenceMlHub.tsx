@@ -32,19 +32,31 @@ interface LeadPredictionRow {
   actionType: 'outreach' | 'audit';
 }
 
-const SALES_REPS = ['Tania S.', 'Mahin', 'Faisal K.', 'Sajid A.', 'Nafis M.'];
-
 const SANDBOX_ALGORITHMS = [
-  { id: 'random_forest', label: 'Random Forest Classifier (v2.1)' },
-  { id: 'logistic_regression', label: 'Logistic Regression (v2.1)' },
-  { id: 'kmeans', label: 'K-Means Business Clustering (k=4)' },
-  { id: 'tfidf_intent', label: 'TF-IDF Service Intent Classifier' },
-  { id: 'weighted_round_robin', label: 'Weighted Round-Robin Dispatch' },
+  { id: 'RANDOM_FOREST', label: 'Random Forest Classifier (v2.1)' },
+  { id: 'LOGISTIC_REGRESSION', label: 'Logistic Regression (v2.1)' },
+  { id: 'KMEANS', label: 'K-Means Business Clustering (k=4)' },
+  { id: 'TFIDF_CLASSIFIER', label: 'TF-IDF Service Intent Classifier' },
+  { id: 'WEIGHTED_ROUND_ROBIN', label: 'Weighted Round-Robin Dispatch' },
 ] as const;
 
 type SandboxAlgoId = (typeof SANDBOX_ALGORITHMS)[number]['id'];
 
-function scoreLeadDeterministically(lead: LeadRecord, index: number): LeadPredictionRow {
+const CLUSTER_STYLE_CLASSES = [
+  'border-blue-200 bg-blue-50 text-blue-800',
+  'border-amber-200 bg-amber-50 text-amber-800',
+  'border-emerald-200 bg-emerald-50 text-emerald-800',
+  'border-violet-200 bg-violet-50 text-violet-800',
+];
+
+function scoreLeadFromOverview(
+  lead: LeadRecord,
+  mlPrediction?: {
+    probability?: number;
+    topSignals?: string[];
+    assignedToName?: string | null;
+  },
+): LeadPredictionRow {
   const latestAudit = lead.websiteAudits[0];
   const perfScore =
     latestAudit?.performanceScore ??
@@ -56,14 +68,17 @@ function scoreLeadDeterministically(lead: LeadRecord, index: number): LeadPredic
   const hasMobile = latestAudit?.mobileFriendly ?? lead.websiteClass === 'FUNCTIONAL';
   const hasValidEmail = lead.emailStatus === 'VALID';
 
-  const raw =
+  const fallbackRaw =
     (hasValidEmail ? 32 : 8) +
     (lead.businessPhone ? 12 : 0) +
     Math.round(perfScore * 0.25) +
     Math.round(seoScore * 0.22) +
     (hasSsl ? 8 : -6) +
     (hasMobile ? 6 : -4);
-  const probabilityPct = Math.max(18, Math.min(96, raw));
+  const probabilityPct =
+    typeof mlPrediction?.probability === 'number'
+      ? Math.round(mlPrediction.probability * 100)
+      : Math.max(18, Math.min(96, fallbackRaw));
 
   const tier: LeadPredictionRow['tier'] =
     probabilityPct >= 88
@@ -74,13 +89,15 @@ function scoreLeadDeterministically(lead: LeadRecord, index: number): LeadPredic
           ? 'Medium'
           : 'Low';
 
-  const signals: string[] = [];
-  if (hasValidEmail) signals.push('Verified Contacts');
-  if (!hasMobile) signals.push('No Mobile Viewport');
-  if (!hasSsl) signals.push('No SSL');
-  if (seoScore < 70) signals.push('Missing SEO Tags');
-  if (perfScore >= 80 && hasSsl) signals.push('High Speed, Active CTA');
-  if (signals.length === 0) signals.push('Standard Baseline Signals');
+  const signals: string[] = [...(mlPrediction?.topSignals ?? [])];
+  if (signals.length === 0) {
+    if (hasValidEmail) signals.push('Verified Contacts');
+    if (!hasMobile) signals.push('No Mobile Viewport');
+    if (!hasSsl) signals.push('No SSL');
+    if (seoScore < 70) signals.push('Missing SEO Tags');
+    if (perfScore >= 80 && hasSsl) signals.push('High Speed, Active CTA');
+    if (signals.length === 0) signals.push('Standard Baseline Signals');
+  }
 
   return {
     id: lead.id,
@@ -92,7 +109,7 @@ function scoreLeadDeterministically(lead: LeadRecord, index: number): LeadPredic
     probabilityPct,
     tier,
     topSignals: signals.slice(0, 2),
-    assignee: SALES_REPS[index % SALES_REPS.length],
+    assignee: mlPrediction?.assignedToName ?? 'Unassigned',
     actionType: probabilityPct >= 60 ? 'outreach' : 'audit',
   };
 }
@@ -121,6 +138,11 @@ export function IntelligenceMlHub() {
     leadsWithWebsite: number;
   } | null>(null);
   const [mlMetrics, setMlMetrics] = useState<any>(null);
+  const [activeReps, setActiveReps] = useState<Array<{ id: string; name: string; weight: number }>>([]);
+  const [mlPredictions, setMlPredictions] = useState<
+    Record<string, { probability?: number; topSignals?: string[]; assignedToName?: string | null }>
+  >({});
+  const [mlClusters, setMlClusters] = useState<Array<{ clusterId: number; label: string; count: number; pct: number }>>([]);
   const [loading, setLoading] = useState(true);
   const [runningJob, setRunningJob] = useState(false);
   const [training, setTraining] = useState(false);
@@ -129,8 +151,10 @@ export function IntelligenceMlHub() {
   const [quickPrompt, setQuickPrompt] = useState('');
   const [discovering, setDiscovering] = useState(false);
 
-  const [selectedAlgo, setSelectedAlgo] = useState<SandboxAlgoId>('random_forest');
+  const [selectedAlgo, setSelectedAlgo] = useState<SandboxAlgoId>('RANDOM_FOREST');
   const [selectedLeadId, setSelectedLeadId] = useState<string>('');
+  const [playgroundRunning, setPlaygroundRunning] = useState(false);
+  const [playgroundResult, setPlaygroundResult] = useState<Record<string, unknown> | null>(null);
 
   const loadWorkspaceLeads = useCallback(async () => {
     setLoading(true);
@@ -150,8 +174,17 @@ export function IntelligenceMlHub() {
     if (statsRes.ok && statsRes.data) {
       setDbStats(statsRes.data);
     }
-    if (mlRes.ok && mlRes.data?.metrics) {
-      setMlMetrics(mlRes.data.metrics);
+    if (mlRes.ok && mlRes.data) {
+      if (mlRes.data.metrics) setMlMetrics(mlRes.data.metrics);
+      if (Array.isArray(mlRes.data.activeReps)) setActiveReps(mlRes.data.activeReps);
+      if (Array.isArray(mlRes.data.clusters)) setMlClusters(mlRes.data.clusters);
+      if (Array.isArray(mlRes.data.predictions)) {
+        const map: Record<string, { probability?: number; topSignals?: string[]; assignedToName?: string | null }> = {};
+        for (const p of mlRes.data.predictions) {
+          if (p.leadId) map[p.leadId] = p;
+        }
+        setMlPredictions(map);
+      }
     }
     setLoading(false);
   }, [selectedLeadId]);
@@ -162,8 +195,8 @@ export function IntelligenceMlHub() {
 
   const predictions = useMemo<LeadPredictionRow[]>(() => {
     if (leads.length === 0) return [];
-    return leads.slice(0, 8).map((lead, idx) => scoreLeadDeterministically(lead, idx));
-  }, [leads]);
+    return leads.slice(0, 8).map((lead) => scoreLeadFromOverview(lead, mlPredictions[lead.id]));
+  }, [leads, mlPredictions]);
 
   const metrics = useMemo(() => {
     const count = predictions.length;
@@ -183,37 +216,44 @@ export function IntelligenceMlHub() {
     const functional = leads.filter((l) => l.websiteClass === 'FUNCTIONAL').length;
     const broken = Math.max(0, leads.length - outdated - socialOrNone - functional);
 
-    const clusters = [
-      {
-        label: 'Cluster 0: Outdated & Unoptimized',
-        pct: Math.round((outdated / totalLeads) * 100),
-        classes: 'border-blue-200 bg-blue-50 text-blue-800',
-      },
-      {
-        label: 'Cluster 1: Social-Only / No Site',
-        pct: Math.round((socialOrNone / totalLeads) * 100),
-        classes: 'border-amber-200 bg-amber-50 text-amber-800',
-      },
-      {
-        label: 'Cluster 2: Strong Digital Presence',
-        pct: Math.round((functional / totalLeads) * 100),
-        classes: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-      },
-      {
-        label: 'Cluster 3: Broken / Missing SSL',
-        pct: Math.round((broken / totalLeads) * 100),
-        classes: 'border-violet-200 bg-violet-50 text-violet-800',
-      },
-    ];
+    const clusters =
+      mlClusters.length > 0
+        ? mlClusters.map((c, idx) => ({
+            label: c.label,
+            pct: c.pct,
+            classes: CLUSTER_STYLE_CLASSES[idx % CLUSTER_STYLE_CLASSES.length],
+          }))
+        : [
+            {
+              label: 'Cluster 0: Outdated & Unoptimized',
+              pct: Math.round((outdated / totalLeads) * 100),
+              classes: CLUSTER_STYLE_CLASSES[0],
+            },
+            {
+              label: 'Cluster 1: Social-Only / No Site',
+              pct: Math.round((socialOrNone / totalLeads) * 100),
+              classes: CLUSTER_STYLE_CLASSES[1],
+            },
+            {
+              label: 'Cluster 2: Strong Digital Presence',
+              pct: Math.round((functional / totalLeads) * 100),
+              classes: CLUSTER_STYLE_CLASSES[2],
+            },
+            {
+              label: 'Cluster 3: Broken / Missing SSL',
+              pct: Math.round((broken / totalLeads) * 100),
+              classes: CLUSTER_STYLE_CLASSES[3],
+            },
+          ];
 
     return { avgProb, qualifiedCount, targetPct, clusters };
-  }, [predictions, leads]);
+  }, [predictions, leads, mlClusters]);
 
   const sandboxLead =
     predictions.find((p) => p.id === selectedLeadId) ?? predictions[0] ?? null;
 
   const featureBars = useMemo(() => {
-    if (selectedAlgo === 'logistic_regression') {
+    if (selectedAlgo === 'LOGISTIC_REGRESSION') {
       return [
         { name: 'Email Validity (MX)', pct: 38 },
         { name: 'Website Performance', pct: 26 },
@@ -221,7 +261,7 @@ export function IntelligenceMlHub() {
         { name: 'HTTPS / SSL', pct: 15 },
       ];
     }
-    if (selectedAlgo === 'kmeans') {
+    if (selectedAlgo === 'KMEANS') {
       return [
         { name: 'Performance Distance', pct: 40 },
         { name: 'SEO Score Centroid', pct: 30 },
@@ -229,13 +269,23 @@ export function IntelligenceMlHub() {
         { name: 'Booking CTA Signal', pct: 12 },
       ];
     }
-    if (selectedAlgo === 'weighted_round_robin') {
-      return [
-        { name: 'Tania S. (Weight 3)', pct: 35 },
-        { name: 'Mahin (Weight 3)', pct: 30 },
-        { name: 'Faisal K. (Weight 2)', pct: 20 },
-        { name: 'Sajid A. (Weight 1)', pct: 15 },
-      ];
+    if (selectedAlgo === 'WEIGHTED_ROUND_ROBIN') {
+      return activeReps.length > 0
+        ? activeReps.slice(0, 4).map((rep) => ({
+            name: `${rep.name} (Weight ${rep.weight})`,
+            pct: Math.min(50, rep.weight * 12),
+          }))
+        : [{ name: 'No active workspace reps', pct: 0 }];
+    }
+    const importances = mlMetrics?.randomForest?.featureImportances as Record<string, number> | undefined;
+    if (importances && Object.keys(importances).length > 0) {
+      return Object.entries(importances)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 4)
+        .map(([name, val]) => ({
+          name,
+          pct: Math.round(Number(val) * 100),
+        }));
     }
     return [
       { name: 'Website Performance', pct: 42 },
@@ -243,7 +293,7 @@ export function IntelligenceMlHub() {
       { name: 'SEO Metadata', pct: 18 },
       { name: 'HTTPS', pct: 12 },
     ];
-  }, [selectedAlgo]);
+  }, [selectedAlgo, activeReps, mlMetrics]);
 
   const handleRunPredictionJob = async () => {
     setRunningJob(true);
@@ -263,8 +313,52 @@ export function IntelligenceMlHub() {
     setTraining(false);
     if (res.ok) {
       toast.success('Models retrained and evaluation metrics updated.');
+      await loadWorkspaceLeads();
     } else {
-      toast.info('Connect Phase 3 backend `/api/ml/train` to run server-side training.');
+      toast.error(res.error ?? 'Could not train ML models.');
+    }
+  };
+
+  const handleRunPlayground = async () => {
+    setPlaygroundRunning(true);
+    const selectedRawLead = leads.find((l) => l.id === sandboxLead?.id) ?? leads[0];
+    const features = sandboxLead
+      ? [
+          selectedRawLead?.website ? 1 : 0,
+          sandboxLead.hasSsl ? 1 : 0,
+          selectedRawLead?.websiteAudits?.[0]?.mobileFriendly ? 1 : 0,
+          sandboxLead.perfScore / 100,
+          sandboxLead.seoScore / 100,
+          selectedRawLead?.emailStatus === 'VALID' ? 1 : 0,
+          selectedRawLead?.businessPhone ? 1 : 0,
+        ]
+      : undefined;
+
+    if (selectedAlgo === 'KMEANS') {
+      const clusterRes = await dashboardService.clusterLeads(4);
+      setPlaygroundRunning(false);
+      if (clusterRes.ok && clusterRes.data) {
+        setPlaygroundResult(clusterRes.data);
+        toast.success('K-Means clustering executed against workspace leads.');
+      } else {
+        toast.error(clusterRes.error ?? 'K-Means execution failed.');
+      }
+      return;
+    }
+
+    const res = await dashboardService.runPlayground({
+      algorithm: selectedAlgo,
+      features,
+      text: selectedRawLead
+        ? `${selectedRawLead.businessName} ${selectedRawLead.businessCategory ?? ''}`
+        : undefined,
+    });
+    setPlaygroundRunning(false);
+    if (res.ok && res.data) {
+      setPlaygroundResult(res.data);
+      toast.success(`Executed ${selectedAlgo} in ML sandbox.`);
+    } else {
+      toast.error(res.error ?? 'Sandbox execution failed.');
     }
   };
 
@@ -440,7 +534,9 @@ export function IntelligenceMlHub() {
                 {metrics.avgProb}%
               </p>
               <p className="mt-1 text-xs font-medium text-emerald-600">
-                ↗ +4.8% vs past week
+                {dbStats
+                  ? `${dbStats.totalLeads} total workspace leads`
+                  : `${leads.length} scored leads`}
               </p>
             </div>
             <svg viewBox="0 0 80 32" className="h-8 w-20 text-emerald-500" aria-hidden="true">
@@ -495,7 +591,7 @@ export function IntelligenceMlHub() {
         <article className="rounded-2xl border border-[#E4E6F1] bg-white p-5 shadow-2xs">
           <p className="text-xs font-semibold text-[#5A5D72]">Round-Robin Lead Dispatch</p>
           <p className="font-headline mt-2 text-2xl font-bold tracking-tight text-[#181826]">
-            {SALES_REPS.length} Active Representatives
+            {activeReps.length} Active Representatives
           </p>
           <p className="mt-1 text-xs text-[#5A5D72]">{predictions.length} Leads Assigned in Queue</p>
           <div className="mt-2.5">
@@ -636,43 +732,53 @@ export function IntelligenceMlHub() {
                 <div className="flex justify-between gap-2">
                   <dt className="font-medium text-[#181826]">Logistic Regression</dt>
                   <dd className="font-mono text-[11px] text-[#5A5D72]">
-                    Acc: {mlMetrics?.logisticRegression ? `${(mlMetrics.logisticRegression.accuracy * 100).toFixed(1)}%` : '92.4%'} · F1: {mlMetrics?.logisticRegression ? mlMetrics.logisticRegression.f1Score.toFixed(2) : '0.91'}
+                    {mlMetrics?.logisticRegression
+                      ? `Acc: ${(mlMetrics.logisticRegression.accuracy * 100).toFixed(1)}% · F1: ${mlMetrics.logisticRegression.f1Score.toFixed(2)}`
+                      : 'Pending training'}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="font-medium text-[#181826]">Random Forest</dt>
                   <dd className="font-mono text-[11px] text-[#5A5D72]">
-                    Acc: {mlMetrics?.randomForest ? `${(mlMetrics.randomForest.accuracy * 100).toFixed(1)}%` : '94.6%'} · F1: {mlMetrics?.randomForest ? mlMetrics.randomForest.f1Score.toFixed(2) : '0.94'}
+                    {mlMetrics?.randomForest
+                      ? `Acc: ${(mlMetrics.randomForest.accuracy * 100).toFixed(1)}% · F1: ${mlMetrics.randomForest.f1Score.toFixed(2)}`
+                      : 'Pending training'}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="font-medium text-[#181826]">K-Means Clustering</dt>
                   <dd className="font-mono text-[11px] text-[#5A5D72]">
-                    Sil: {mlMetrics?.kmeans ? mlMetrics.kmeans.silhouetteScore.toFixed(2) : '0.64'} · k={mlMetrics?.kmeans?.k ?? 4}
+                    {mlMetrics?.kmeans
+                      ? `Sil: ${mlMetrics.kmeans.silhouetteScore.toFixed(2)} · k=${mlMetrics.kmeans.k}`
+                      : 'Pending training'}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="font-medium text-[#181826]">TF-IDF Intent</dt>
-                  <dd className="font-mono text-[11px] text-[#5A5D72]">Acc: 89.1%</dd>
+                  <dd className="font-mono text-[11px] text-[#5A5D72]">
+                    {mlMetrics?.tfidf
+                      ? `Acc: ${(mlMetrics.tfidf.accuracy * 100).toFixed(1)}%`
+                      : 'Pending training'}
+                  </dd>
                 </div>
               </dl>
 
               <div className="grid grid-cols-2 gap-1.5 text-center font-mono text-[11px] sm:col-span-5">
                 <div className="rounded-lg border border-[#E4E6F1] bg-[#F5F6FB] p-2">
                   <span className="block text-[10px] text-[#7D8198]">TP</span>
-                  <strong className="text-[#181826]">{mlMetrics?.randomForest?.confusionMatrix?.tp ?? 142}</strong>
+                  <strong className="text-[#181826]">{mlMetrics?.randomForest?.confusionMatrix?.tp ?? 0}</strong>
                 </div>
                 <div className="rounded-lg border border-[#E4E6F1] bg-[#F5F6FB] p-2">
                   <span className="block text-[10px] text-[#7D8198]">FP</span>
-                  <strong className="text-[#181826]">{mlMetrics?.randomForest?.confusionMatrix?.fp ?? 6}</strong>
+                  <strong className="text-[#181826]">{mlMetrics?.randomForest?.confusionMatrix?.fp ?? 0}</strong>
                 </div>
                 <div className="rounded-lg border border-[#E4E6F1] bg-[#F5F6FB] p-2">
                   <span className="block text-[10px] text-[#7D8198]">FN</span>
-                  <strong className="text-[#181826]">{mlMetrics?.randomForest?.confusionMatrix?.fn ?? 5}</strong>
+                  <strong className="text-[#181826]">{mlMetrics?.randomForest?.confusionMatrix?.fn ?? 0}</strong>
                 </div>
                 <div className="rounded-lg border border-[#E4E6F1] bg-[#F5F6FB] p-2">
                   <span className="block text-[10px] text-[#7D8198]">TN</span>
-                  <strong className="text-[#181826]">{mlMetrics?.randomForest?.confusionMatrix?.tn ?? 31}</strong>
+                  <strong className="text-[#181826]">{mlMetrics?.randomForest?.confusionMatrix?.tn ?? 0}</strong>
                 </div>
               </div>
             </div>
@@ -682,9 +788,21 @@ export function IntelligenceMlHub() {
             id="algorithm-playground"
             className="rounded-2xl border border-[#E4E6F1] bg-white p-5 shadow-2xs space-y-4"
           >
-            <h2 className="font-headline text-sm font-bold text-[#181826]">
-              Algorithm Playground (Interactive Sandbox)
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-headline text-sm font-bold text-[#181826]">
+                Algorithm Playground (Interactive Sandbox)
+              </h2>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={playgroundRunning}
+                onClick={() => void handleRunPlayground()}
+              >
+                <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                Run
+              </Button>
+            </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
               <div className="space-y-2.5 sm:col-span-6">
@@ -722,6 +840,11 @@ export function IntelligenceMlHub() {
                   >
                     Prediction: {sandboxLead.probabilityPct}% [{sandboxLead.tier} Probability]
                   </div>
+                )}
+                {playgroundResult && (
+                  <pre className="max-h-28 overflow-auto rounded-lg border border-[#E4E6F1] bg-[#161233] p-2.5 font-mono text-[10px] text-[#E3E0F4]">
+                    {JSON.stringify(playgroundResult, null, 2)}
+                  </pre>
                 )}
               </div>
 

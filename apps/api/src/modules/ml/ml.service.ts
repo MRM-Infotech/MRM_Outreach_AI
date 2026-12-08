@@ -44,11 +44,11 @@ export class MlService {
     return [
       lead.website ? 1 : 0,
       lead.website?.startsWith('https://') ? 1 : 0,
-      audit?.mobileFriendly ? 1 : 0,
+      audit?.hasMobileViewport || audit?.mobileFriendly ? 1 : 0,
       (audit?.performanceScore ?? 50) / 100,
       (audit?.seoScore ?? 50) / 100,
-      lead.emailValidationStatus === 'VALID' ? 1 : 0,
-      lead.phone ? 1 : 0,
+      (lead.emailStatus ?? lead.emailValidationStatus) === 'VALID' ? 1 : 0,
+      lead.businessPhone || lead.phone ? 1 : 0,
     ];
   }
 
@@ -104,7 +104,10 @@ export class MlService {
 
     const lrPreds = X.map((row) => predictLogisticRegression(this.logisticModel!, row).predictedLabel);
     const rfPreds = X.map((row) => predictRandomForest(this.forestModel!, row).predictedLabel);
-    const kmeansRes = runKMeans(X, Math.min(3, X.length));
+    const tfidfPreds = texts.map((txt) =>
+      predictTfidfClassifier(this.tfidfModel!, txt).predictedClass === 'HIGH_OPPORTUNITY' ? 1 : 0,
+    );
+    const kmeansRes = runKMeans(X, Math.min(4, X.length));
 
     this.lastTrainedAt = new Date().toISOString();
     this.lastMetrics = {
@@ -114,6 +117,7 @@ export class MlService {
         ...evaluateBinaryClassifier(y, rfPreds),
         featureImportances: this.forestModel.featureImportances,
       },
+      tfidf: evaluateBinaryClassifier(y, tfidfPreds),
       kmeans: {
         k: kmeansRes.k,
         silhouetteScore: kmeansRes.silhouetteScore,
@@ -148,24 +152,79 @@ export class MlService {
       await this.trainModels(organizationId);
     }
 
-    const leads = await this.prisma.withWorkspace(organizationId, (tx) =>
-      tx.lead.findMany({
+    const [leads, memberships] = await this.prisma.withWorkspace(organizationId, async (tx) => {
+      const leadRows = await tx.lead.findMany({
         where: { organizationId, deletedAt: null },
         include: { websiteAudits: { orderBy: { createdAt: 'desc' }, take: 1 } },
         orderBy: { createdAt: 'desc' },
         take: 50,
-      }),
+      });
+      const memberRows = await tx.membership.findMany({
+        where: { organizationId },
+        include: { user: { select: { id: true, name: true, email: true, isActive: true } } },
+        orderBy: { createdAt: 'asc' },
+      });
+      return [leadRows, memberRows] as const;
+    });
+
+    const activeReps: AssigneeCandidate[] = memberships
+      .filter((m) => m.user?.isActive)
+      .map((m, idx) => ({
+        id: m.user.id,
+        name: m.user.name || m.user.email,
+        weight: m.role === 'OWNER' || m.role === 'ADMIN' ? 3 : m.role === 'MEMBER' ? 2 : 1,
+        activeLeads: idx,
+        isActive: true,
+      }));
+
+    const roundRobinResult = runRoundRobinSequence(
+      leads.map((l) => l.id),
+      activeReps,
+      'WEIGHTED_ROUND_ROBIN',
+    );
+    const assignmentByLead = new Map(
+      roundRobinResult.assignments.map((a) => [a.itemId, a]),
     );
 
-    const predictions = leads.map((lead) => {
-      const features = this.extractFeatures(lead);
+    const featureRows = leads.map((l) => this.extractFeatures(l));
+    const kmeansRes =
+      featureRows.length > 0
+        ? runKMeans(featureRows, Math.min(4, featureRows.length))
+        : { k: 0, silhouetteScore: 0, assignments: [] as number[] };
+
+    const clusterCounts = new Map<number, number>();
+    for (const c of kmeansRes.assignments) {
+      clusterCounts.set(c, (clusterCounts.get(c) ?? 0) + 1);
+    }
+    const clusterLabels = [
+      'Outdated & Unoptimized',
+      'Social-Only / No Site',
+      'Strong Digital Presence',
+      'Broken / Missing SSL',
+    ];
+    const clusters = Array.from({ length: Math.max(kmeansRes.k, 1) }, (_, idx) => {
+      const count = clusterCounts.get(idx) ?? 0;
+      return {
+        clusterId: idx,
+        label: `Cluster ${idx}: ${clusterLabels[idx] ?? `Segment ${idx}`}`,
+        count,
+        pct: leads.length > 0 ? Math.round((count / leads.length) * 100) : 0,
+      };
+    });
+
+    const predictions = leads.map((lead, idx) => {
+      const features = featureRows[idx];
       const lr = predictLogisticRegression(this.logisticModel!, features);
       const rf = predictRandomForest(this.forestModel!, features);
+      const assignment = assignmentByLead.get(lead.id);
       return {
         leadId: lead.id,
         businessName: lead.businessName,
         probability: Number(((lr.probability + rf.probability) / 2).toFixed(4)),
         topSignals: lr.topSignals,
+        assignedToId: assignment?.assignedToId ?? null,
+        assignedToName: assignment?.assignedToName ?? null,
+        cluster: kmeansRes.assignments[idx] ?? 0,
       };
     });
 
@@ -173,6 +232,9 @@ export class MlService {
       trainedAt: this.lastTrainedAt,
       metrics: this.lastMetrics,
       totalLeads: leads.length,
+      activeReps,
+      assignments: roundRobinResult.assignments,
+      clusters,
       predictions,
     };
   }
