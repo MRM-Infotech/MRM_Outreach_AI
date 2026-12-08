@@ -13,7 +13,6 @@ export interface Organization {
 }
 
 export interface AuthResponse {
-  accessToken?: string;
   user: User;
   organization: Organization;
 }
@@ -51,8 +50,6 @@ export async function registerUser(
 export async function logoutUser(): Promise<void> {
   try {
     await apiClient.post('/auth/logout');
-  } catch {
-    // Clear local display state even if network request fails
   } finally {
     clearAuthSession();
   }
@@ -63,15 +60,11 @@ export async function getMe(): Promise<AuthProfile> {
   return data;
 }
 
-export function saveAuthSession(session: AuthResponse): void {
-  if (typeof window === 'undefined') return;
-  // Never store JWTs or secrets in localStorage; authentication relies on HttpOnly cookie
-  localStorage.removeItem('mrm_token');
-  localStorage.removeItem('mrm_org_id');
-  localStorage.setItem('mrm_user', JSON.stringify(session.user));
-  if (session.organization?.id) {
-    localStorage.setItem('mrm_org', JSON.stringify(session.organization));
-  }
+/**
+ * Auth sessions rely strictly on HttpOnly cookies; never persist tokens or user profiles in storage.
+ */
+export function saveAuthSession(): void {
+  clearAuthSession();
 }
 
 export function clearAuthSession(): void {
@@ -80,26 +73,4 @@ export function clearAuthSession(): void {
   localStorage.removeItem('mrm_user');
   localStorage.removeItem('mrm_org_id');
   localStorage.removeItem('mrm_org');
-}
-
-export function getStoredUser(): User | null {
-  if (typeof window === 'undefined') return null;
-  const raw = localStorage.getItem('mrm_user');
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-
-export function getStoredOrg(): Organization | null {
-  if (typeof window === 'undefined') return null;
-  const raw = localStorage.getItem('mrm_org');
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
 }

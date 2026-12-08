@@ -179,7 +179,7 @@ export default function ExportsPage() {
     void loadPreview();
   }, [canExport, loadPreview]);
 
-  // Exponential backoff polling while any export job is QUEUED or PROCESSING (stops cleanly on unmount)
+  // Exponential backoff polling while any export job is QUEUED or PROCESSING (stops cleanly on unmount/pagehide)
   useEffect(() => {
     const hasPending = jobs.some((j) => j.status === 'QUEUED' || j.status === 'PROCESSING');
     if (!hasPending || !canExport) {
@@ -188,19 +188,27 @@ export default function ExportsPage() {
     }
 
     let cancelled = false;
-    const delayMs = Math.min(2000 * Math.pow(2, pollAttemptRef.current), 15000);
-    pollTimerRef.current = setTimeout(async () => {
-      if (cancelled) return;
-      pollAttemptRef.current += 1;
-      await loadJobs(true);
-    }, delayMs);
-
-    return () => {
+    const stopPolling = () => {
       cancelled = true;
       if (pollTimerRef.current) {
         clearTimeout(pollTimerRef.current);
         pollTimerRef.current = null;
       }
+    };
+    window.addEventListener('pagehide', stopPolling);
+    window.addEventListener('beforeunload', stopPolling);
+
+    const delayMs = Math.min(2000 * Math.pow(2, pollAttemptRef.current), 15000);
+    pollTimerRef.current = setTimeout(async () => {
+      if (cancelled || document.visibilityState === 'hidden') return;
+      pollAttemptRef.current += 1;
+      await loadJobs(true);
+    }, delayMs);
+
+    return () => {
+      stopPolling();
+      window.removeEventListener('pagehide', stopPolling);
+      window.removeEventListener('beforeunload', stopPolling);
     };
   }, [jobs, canExport, loadJobs]);
 

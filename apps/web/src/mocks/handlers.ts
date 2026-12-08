@@ -28,8 +28,32 @@ import {
 
 const API = '*/api';
 
-// Stateful in-memory mock store (dev/test only)
-let currentRole: WorkspaceRole = 'ADMIN';
+// Stateful in-memory mock store (dev/test only — never bundled in production)
+const MOCK_ROLE_KEY = 'mrm_dev_mock_role';
+
+function readPersistedMockRole(): WorkspaceRole {
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = window.sessionStorage.getItem(MOCK_ROLE_KEY);
+      if (saved === 'ADMIN' || saved === 'MANAGER' || saved === 'VIEWER') return saved;
+    } catch {
+      // Ignore restricted storage
+    }
+  }
+  return 'ADMIN';
+}
+
+function writePersistedMockRole(role: WorkspaceRole): void {
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.setItem(MOCK_ROLE_KEY, role);
+    } catch {
+      // Ignore restricted storage
+    }
+  }
+}
+
+let currentRole: WorkspaceRole = readPersistedMockRole();
 let isSignedIn = true;
 let leadsStore = [...MOCK_LEADS];
 let membersStore = [...MOCK_MEMBERS];
@@ -53,11 +77,13 @@ let workspaceSettingsStore = {
 
 export function setMockRole(role: WorkspaceRole): void {
   currentRole = role;
+  writePersistedMockRole(role);
   isSignedIn = true;
 }
 
 export function resetMockStore(): void {
   currentRole = 'ADMIN';
+  writePersistedMockRole('ADMIN');
   isSignedIn = true;
   leadsStore = [...MOCK_LEADS];
   membersStore = [...MOCK_MEMBERS];
@@ -131,9 +157,9 @@ export const handlers = [
   http.post(`${API}/auth/login`, async ({ request }) => {
     const body = (await request.json().catch(() => ({}))) as { email?: string; password?: string };
     const email = (body.email ?? '').toLowerCase();
-    if (email.includes('viewer')) currentRole = 'VIEWER';
-    else if (email.includes('manager')) currentRole = 'MANAGER';
-    else currentRole = 'ADMIN';
+    if (email.includes('viewer')) setMockRole('VIEWER');
+    else if (email.includes('manager')) setMockRole('MANAGER');
+    else setMockRole('ADMIN');
     isSignedIn = true;
     const member = activeMember();
     return HttpResponse.json({
