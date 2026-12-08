@@ -1,7 +1,9 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { readSheet } from 'read-excel-file/browser';
+import { z } from 'zod';
 import {
   AlertTriangle,
   ArrowDown,
@@ -9,20 +11,29 @@ import {
   CheckCircle2,
   Download,
   FileSpreadsheet,
-  Loader2,
   Plus,
-  SlidersHorizontal,
-  Sparkles,
+  Save,
   Table2,
   Trash2,
   Upload,
 } from 'lucide-react';
+import { templatesListSchema, type TemplateRecord } from '@/contracts';
+import { apiRequest, downloadAuthenticatedBlob } from '@/lib/api-client';
+import { useCan } from '@/lib/auth-context';
 import {
   autoMapHeader,
   parseCsvHeaderLine,
   SUPPORTED_FIELD_MAP,
   SUPPORTED_FIELDS,
 } from '@/lib/templateFields';
+import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import {
+  ForbiddenState,
+  NotAvailableState,
+  StatusChip,
+} from '@/components/ui/StatePanels';
+import { useToast } from '@/components/ui/ToastProvider';
 
 interface ColumnMappingRow {
   id: string;
@@ -30,24 +41,7 @@ interface ColumnMappingRow {
   mappedField: string | null;
 }
 
-interface ExportJobResponse {
-  exportId: string;
-  status: string;
-  downloadUrl: string;
-}
-
-interface SavedTemplateSummary {
-  id: string;
-  name: string;
-  headers: string[];
-  columnMapping: Record<string, string | null>;
-}
-
-const MAX_TEMPLATE_FILE_BYTES = 2 * 1024 * 1024; // 2 MB client guard
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(
-  /\/$/,
-  '',
-);
+const MAX_TEMPLATE_FILE_BYTES = 2 * 1024 * 1024;
 
 function createRow(header: string, mappedField?: string | null): ColumnMappingRow {
   return {
@@ -57,89 +51,66 @@ function createRow(header: string, mappedField?: string | null): ColumnMappingRo
   };
 }
 
-function extractApiError(payload: unknown, fallback: string): string {
-  const data = payload as
-    | { error?: string | { message?: string }; message?: string | string[] }
-    | null
-    | undefined;
-  const raw =
-    (typeof data?.error === 'object' && data.error !== null ? data.error.message : undefined) ??
-    data?.message ??
-    (typeof data?.error === 'string' ? data.error : undefined);
-  if (typeof raw === 'string' && raw.trim().length > 0 && raw.length < 250) {
-    return raw;
-  }
-  if (Array.isArray(raw) && typeof raw[0] === 'string') {
-    return raw[0];
-  }
-  return fallback;
-}
-
 const DEFAULT_ROWS: ColumnMappingRow[] = [
   createRow('Business Name', 'businessName'),
   createRow('Phone', 'phone'),
   createRow('Address', 'address'),
-  createRow('Facebook Link', 'facebookUrl'),
+  createRow('Website', 'website'),
   createRow('Email Address', 'email'),
   createRow('Email Validation Status', 'emailStatus'),
 ];
 
+const templateMutationSchema = z.object({
+  template: z
+    .object({
+      id: z.string(),
+      name: z.string().optional(),
+    })
+    .optional(),
+  id: z.string().optional(),
+});
+
+const exportQueueResponseSchema = z.object({
+  exportId: z.string().optional(),
+  id: z.string().optional(),
+  status: z.string().optional(),
+  downloadUrl: z.string().nullable().optional(),
+});
+
 export default function TemplateMapperStudio() {
+  const canManage = useCan('templates:manage');
+  const toast = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [templateName, setTemplateName] = useState('Local Business Outreach Layout');
   const [rows, setRows] = useState<ColumnMappingRow[]>(DEFAULT_ROWS);
   const [newColumnHeader, setNewColumnHeader] = useState('');
 
-  // Pre-export filters (Proposal v1.1 Section 5.1)
-  const [validEmailOnly, setValidEmailOnly] = useState(false);
-  const [noWebsiteOnly, setNoWebsiteOnly] = useState(false);
-  const [leadStatusFilter, setLeadStatusFilter] = useState<'' | 'NEW' | 'QUALIFIED' | 'EXCLUDED'>(
-    '',
-  );
-
-  // Saved template & async feedback state
-  const [savedTemplates, setSavedTemplates] = useState<SavedTemplateSummary[]>([]);
-  const [savedTemplateId, setSavedTemplateId] = useState<string | null>(null);
-  const [exportResult, setExportResult] = useState<ExportJobResponse | null>(null);
+  const [savedTemplates, setSavedTemplates] = useState<TemplateRecord[]>([]);
+  const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [isParsingFile, setIsParsingFile] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [gapMutationMissing, setGapMutationMissing] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<TemplateRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch(`${API_BASE}/templates`, { credentials: 'include' });
-        if (!res.ok) return;
-        const data = await res.json();
-        const list: SavedTemplateSummary[] = Array.isArray(data)
-          ? data
-          : (data?.templates ?? data?.data ?? []);
-        if (!cancelled) setSavedTemplates(list);
-      } catch {
-        // Keep default template rows if API is unavailable
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+  const loadTemplates = useCallback(async () => {
+    const res = await apiRequest('/templates', {
+      method: 'GET',
+      schema: templatesListSchema,
+    });
+    if (res.ok && res.data) {
+      setSavedTemplates(res.data);
+    }
   }, []);
 
-  const handleSelectSavedTemplate = (tpl: SavedTemplateSummary) => {
-    const mappedRows = (tpl.headers ?? []).map((header) =>
-      createRow(header, tpl.columnMapping?.[header] ?? null),
-    );
-    if (mappedRows.length === 0) return;
-    setTemplateName(tpl.name);
-    setRows(mappedRows);
-    setSavedTemplateId(tpl.id);
-    setExportResult(null);
-    setErrorMessage(null);
-    setSuccessMessage(`Loaded saved template "${tpl.name}".`);
-  };
+  useEffect(() => {
+    if (canManage) {
+      void loadTemplates();
+    }
+  }, [canManage, loadTemplates]);
 
   const stats = useMemo(() => {
     const mapped = rows.filter((r) => Boolean(r.mappedField)).length;
@@ -147,10 +118,26 @@ export default function TemplateMapperStudio() {
     return { total: rows.length, mapped, unsupported };
   }, [rows]);
 
+  if (!canManage) {
+    return (
+      <ForbiddenState message="Creating and editing spreadsheet templates requires Manager or Admin permissions." />
+    );
+  }
+
+  const handleSelectSavedTemplate = (tpl: TemplateRecord) => {
+    const mappedRows = (tpl.headers ?? []).map((header) =>
+      createRow(header, tpl.columnMapping?.[header] ?? null),
+    );
+    if (mappedRows.length === 0) return;
+    setTemplateName(tpl.name);
+    setRows(mappedRows);
+    setActiveTemplateId(tpl.id);
+    setErrorMessage(null);
+    toast.info(`Loaded template "${tpl.name}".`);
+  };
+
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     setErrorMessage(null);
-    setSuccessMessage(null);
-
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -162,7 +149,7 @@ export default function TemplateMapperStudio() {
     }
 
     if (file.size > MAX_TEMPLATE_FILE_BYTES) {
-      setErrorMessage('Template file must be 2 MB or smaller.');
+      setErrorMessage('Template sample file must be 2 MB or smaller.');
       event.target.value = '';
       return;
     }
@@ -170,7 +157,6 @@ export default function TemplateMapperStudio() {
     setIsParsingFile(true);
     try {
       let headers: string[] = [];
-
       if (lowerName.endsWith('.csv')) {
         const text = await file.text();
         const firstLine = text.split(/\r?\n/).find((line) => line.trim().length > 0) ?? '';
@@ -189,7 +175,6 @@ export default function TemplateMapperStudio() {
         return;
       }
 
-      // Deduplicate identical headers while preserving order
       const seen = new Set<string>();
       const uniqueHeaders = headers.filter((h) => {
         const key = h.toLowerCase();
@@ -200,13 +185,10 @@ export default function TemplateMapperStudio() {
 
       setRows(uniqueHeaders.map((header) => createRow(header)));
       setTemplateName(file.name.replace(/\.(csv|xlsx)$/i, ''));
-      setSavedTemplateId(null);
-      setExportResult(null);
-      setSuccessMessage(
-        `Loaded ${uniqueHeaders.length} columns from ${file.name}. Review auto-mappings below.`,
-      );
+      setActiveTemplateId(null);
+      toast.success(`Extracted ${uniqueHeaders.length} column headers from ${file.name}.`);
     } catch {
-      setErrorMessage('Could not read headers from that file. Please verify the file format.');
+      setErrorMessage('Could not parse headers from that spreadsheet.');
     } finally {
       setIsParsingFile(false);
       event.target.value = '';
@@ -218,29 +200,16 @@ export default function TemplateMapperStudio() {
     const cleaned = newColumnHeader.trim();
     if (!cleaned) return;
     if (rows.length >= 40) {
-      setErrorMessage('Maximum of 40 template columns allowed.');
+      setErrorMessage('Maximum of 40 columns per template.');
       return;
     }
     if (rows.some((r) => r.header.toLowerCase() === cleaned.toLowerCase())) {
-      setErrorMessage(`Column "${cleaned}" already exists in this template.`);
+      setErrorMessage(`Column "${cleaned}" already exists.`);
       return;
     }
     setErrorMessage(null);
     setRows((prev) => [...prev, createRow(cleaned)]);
     setNewColumnHeader('');
-    setSavedTemplateId(null);
-  };
-
-  const handleHeaderRename = (id: string, value: string) => {
-    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, header: value } : r)));
-    setSavedTemplateId(null);
-  };
-
-  const handleMappingChange = (id: string, fieldKey: string) => {
-    setRows((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, mappedField: fieldKey || null } : r)),
-    );
-    setSavedTemplateId(null);
   };
 
   const handleMove = (index: number, direction: -1 | 1) => {
@@ -252,18 +221,11 @@ export default function TemplateMapperStudio() {
       copy.splice(target, 0, item);
       return copy;
     });
-    setSavedTemplateId(null);
   };
 
-  const handleRemove = (id: string) => {
-    setRows((prev) => prev.filter((r) => r.id !== id));
-    setSavedTemplateId(null);
-  };
-
-  const saveTemplateToApi = async (): Promise<string | null> => {
+  const buildPayload = () => {
     const cleanName = templateName.trim();
     const validRows = rows.filter((r) => r.header.trim().length > 0);
-
     if (cleanName.length < 2) {
       setErrorMessage('Template name must be at least 2 characters.');
       return null;
@@ -272,496 +234,417 @@ export default function TemplateMapperStudio() {
       setErrorMessage('Add at least one column before saving.');
       return null;
     }
-
     const headers = validRows.map((r) => r.header.trim());
     const columnMapping: Record<string, string | null> = {};
     for (const row of validRows) {
       columnMapping[row.header.trim()] = row.mappedField;
     }
-
-    const response = await fetch(`${API_BASE}/templates`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: cleanName, headers, columnMapping }),
-    });
-
-    if (!response.ok) {
-      const payload = await response.json().catch(() => ({}));
-      throw new Error(extractApiError(payload, 'Failed to save template.'));
-    }
-
-    const data = await response.json();
-    const id = data?.template?.id as string | undefined;
-    if (!id) throw new Error('Server did not return a template ID.');
-
-    setSavedTemplateId(id);
-    return id;
+    return { name: cleanName, headers, columnMapping };
   };
 
-  const handleSaveTemplate = async () => {
+  const handleSave = async (asNew = false) => {
     if (isSaving) return;
     setErrorMessage(null);
-    setSuccessMessage(null);
+    setGapMutationMissing(false);
+    const payload = buildPayload();
+    if (!payload) return;
+
     setIsSaving(true);
-    try {
-      const id = await saveTemplateToApi();
-      if (id) {
-        setSuccessMessage('Template saved. Header names and order are locked for XLSX export.');
-      }
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : 'Could not save template.');
-    } finally {
-      setIsSaving(false);
+    const updatingExisting = Boolean(activeTemplateId && !asNew);
+    const res = await apiRequest(
+      updatingExisting ? `/templates/${encodeURIComponent(activeTemplateId!)}` : '/templates',
+      {
+        method: updatingExisting ? 'PATCH' : 'POST',
+        body: payload,
+        schema: templateMutationSchema,
+      },
+    );
+    setIsSaving(false);
+
+    if (res.ok) {
+      const savedId = res.data?.template?.id ?? res.data?.id ?? activeTemplateId;
+      if (savedId) setActiveTemplateId(savedId);
+      toast.success(updatingExisting ? 'Template updated.' : 'Template created.');
+      await loadTemplates();
+    } else if (updatingExisting && (res.status === 404 || res.status === 501)) {
+      setGapMutationMissing(true);
+    } else {
+      setErrorMessage(res.error ?? 'Could not save template.');
     }
   };
 
-  const handleQueueExport = async () => {
+  const handleDeleteTemplate = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    setGapMutationMissing(false);
+    const res = await apiRequest(`/templates/${encodeURIComponent(deleteTarget.id)}`, {
+      method: 'DELETE',
+    });
+    setDeleting(false);
+
+    if (res.ok) {
+      if (activeTemplateId === deleteTarget.id) setActiveTemplateId(null);
+      toast.success(`Deleted template "${deleteTarget.name}".`);
+      setDeleteTarget(null);
+      await loadTemplates();
+    } else if (res.status === 404 || res.status === 501) {
+      setGapMutationMissing(true);
+      setDeleteTarget(null);
+    } else {
+      toast.error(res.error ?? 'Could not delete template.');
+    }
+  };
+
+  const handleQuickExport = async () => {
     if (isExporting) return;
-    setErrorMessage(null);
-    setSuccessMessage(null);
     setIsExporting(true);
-
-    try {
-      const templateId = savedTemplateId ?? (await saveTemplateToApi());
-      if (!templateId) return;
-
-      const filters: Record<string, unknown> = {};
-      if (validEmailOnly) filters.validEmailOnly = true;
-      if (noWebsiteOnly) filters.noWebsiteOnly = true;
-      if (leadStatusFilter) filters.status = leadStatusFilter;
-
-      const response = await fetch(`${API_BASE}/exports`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ templateId, filters }),
-      });
-
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({}));
-        throw new Error(extractApiError(payload, 'Failed to queue XLSX export.'));
-      }
-
-      const data = (await response.json()) as ExportJobResponse;
-      setExportResult(data);
-      setSuccessMessage(
-        'XLSX export job queued in the background. Use the download button once processing completes.',
-      );
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : 'Could not start export job.');
-    } finally {
+    const payload = buildPayload();
+    if (!payload) {
       setIsExporting(false);
+      return;
+    }
+
+    let templateId = activeTemplateId;
+    if (!templateId) {
+      const createRes = await apiRequest('/templates', {
+        method: 'POST',
+        body: payload,
+        schema: templateMutationSchema,
+      });
+      if (!createRes.ok) {
+        setErrorMessage(createRes.error ?? 'Save template before exporting.');
+        setIsExporting(false);
+        return;
+      }
+      templateId = createRes.data?.template?.id ?? createRes.data?.id ?? null;
+      if (templateId) setActiveTemplateId(templateId);
+      await loadTemplates();
+    }
+
+    const expRes = await apiRequest('/exports', {
+      method: 'POST',
+      body: { templateId },
+      schema: exportQueueResponseSchema,
+    });
+    setIsExporting(false);
+
+    if (expRes.ok) {
+      const exportId = expRes.data?.exportId ?? expRes.data?.id;
+      toast.success('Excel export generated.');
+      if (exportId) {
+        await downloadAuthenticatedBlob(
+          `/exports/${encodeURIComponent(exportId)}/download`,
+          `${templateName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.xlsx`,
+        );
+      }
+    } else {
+      setErrorMessage(expRes.error ?? 'Could not queue XLSX export.');
     }
   };
-
-  const downloadHref = exportResult
-    ? `${API_BASE.replace(/\/api$/, '')}${exportResult.downloadUrl}`
-    : null;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-zinc-300">
-            <FileSpreadsheet className="h-3.5 w-3.5 text-[#C6F432]" />
-            <span>Template-Based Collection &amp; XLSX Export</span>
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">
-            Column Template Mapper
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="font-headline text-2xl font-bold tracking-tight text-[#1B1B24]">
+            Spreadsheet Templates
           </h1>
-          <p className="max-w-2xl text-sm text-zinc-400">
-            Upload a sample spreadsheet or define your own columns. Supported fields enrich from
-            traceable sources; unsupported custom columns remain blank and are clearly flagged.
+          <p className="mt-1 text-sm text-[#464555]">
+            Define exact column headers and ordering for imports and Excel exports. Unsupported columns are explicitly marked blank.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             ref={fileInputRef}
             type="file"
             accept=".csv,.xlsx"
             onChange={handleFileUpload}
             className="hidden"
-            aria-label="Upload CSV or XLSX template"
+            aria-label="Upload sample CSV or XLSX spreadsheet"
           />
-          <button
-            type="button"
-            disabled={isParsingFile}
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={isParsingFile}
+            loadingText="Reading..."
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm font-medium text-zinc-200 transition hover:bg-white/10 disabled:opacity-50"
           >
-            {isParsingFile ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Upload className="h-4 w-4" />
-            )}
-            Upload CSV / XLSX
-          </button>
-
-          <button
-            type="button"
-            disabled={isSaving || rows.length === 0}
-            onClick={handleSaveTemplate}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.06] px-3.5 py-2 text-sm font-medium text-white transition hover:bg-white/10 disabled:opacity-50"
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            Extract From Sheet
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={isSaving}
+            loadingText="Saving..."
+            onClick={() => handleSave(false)}
           >
-            {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-            Save Template
-          </button>
-
-          <button
-            type="button"
-            disabled={isExporting || rows.length === 0}
-            onClick={handleQueueExport}
-            className="btn-lime inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm disabled:opacity-50"
+            <Save className="h-3.5 w-3.5" aria-hidden="true" />
+            {activeTemplateId ? 'Update Template' : 'Save Template'}
+          </Button>
+          {activeTemplateId && (
+            <Button variant="ghost" size="sm" disabled={isSaving} onClick={() => handleSave(true)}>
+              Save As New
+            </Button>
+          )}
+          <Button
+            variant="primary"
+            size="sm"
+            loading={isExporting}
+            loadingText="Exporting..."
+            onClick={handleQuickExport}
           >
-            {isExporting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Sparkles className="h-4 w-4" />
-            )}
-            Generate XLSX
-          </button>
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Export XLSX
+          </Button>
         </div>
       </div>
 
-      {/* Status Alerts */}
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
+          className="flex items-start gap-2 rounded-xl border border-[#BA1A1A]/30 bg-[#FFDAD6] px-4 py-3 text-xs text-[#93000A]"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{errorMessage}</span>
         </div>
       )}
 
-      {successMessage && (
-        <div
-          role="status"
-          className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200"
-        >
-          <div className="flex items-start gap-2.5">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{successMessage}</span>
-          </div>
-          {downloadHref && (
-            <a
-              href={downloadHref}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-emerald-800"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Download XLSX
-            </a>
-          )}
-        </div>
+      {gapMutationMissing && (
+        <NotAvailableState
+          feature="Editing or deleting saved templates"
+          endpoint="PATCH /api/templates/:id & DELETE /api/templates/:id"
+          gapId="GAP-F3-03"
+        />
       )}
 
-      {savedTemplates.length > 0 && (
-        <div className="glass-card flex flex-wrap items-center gap-2 rounded-xl px-4 py-2.5 text-xs">
-          <span className="font-medium text-zinc-400">Saved Templates:</span>
-          {savedTemplates.map((tpl) => {
-            const active = savedTemplateId === tpl.id;
-            return (
-              <button
-                key={tpl.id}
-                type="button"
-                onClick={() => handleSelectSavedTemplate(tpl)}
-                className={`rounded-full px-3 py-1 font-medium transition ${
-                  active
-                    ? 'bg-[#C6F432] text-[#0B0B0C] font-semibold'
-                    : 'border border-white/10 bg-white/[0.04] text-zinc-200 hover:bg-white/10'
-                }`}
-              >
-                {tpl.name} ({tpl.headers?.length ?? 0} cols)
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Main Split Workspace */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: Mapping Table */}
-        <section className="glass-card space-y-4 rounded-2xl p-5 lg:col-span-8">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="w-full max-w-sm">
-              <label
-                htmlFor="template-name"
-                className="mb-1 block text-xs font-medium text-zinc-400"
-              >
-                Template Name
-              </label>
-              <input
-                id="template-name"
-                type="text"
-                value={templateName}
-                onChange={(e) => {
-                  setTemplateName(e.target.value);
-                  setSavedTemplateId(null);
-                }}
-                maxLength={150}
-                placeholder="e.g. Dhaka Restaurants Sheet"
-                className="w-full rounded-lg border border-white/10 bg-[#121316] px-3 py-2 text-sm text-white outline-none transition placeholder:text-zinc-500 focus:border-[#C6F432]/60"
-              />
-            </div>
-
-            <div className="flex items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700 ring-1 ring-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-800">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                {stats.mapped} Supported
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 font-medium text-amber-800 ring-1 ring-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:ring-amber-800">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                {stats.unsupported.length} Unsupported (Blank)
-              </span>
-            </div>
+      {/* Saved Templates List */}
+      <section className="rounded-xl border border-[#E3E0F4] bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <FileSpreadsheet className="h-4 w-4 text-[#3525CD]" aria-hidden="true" />
+            <h2 className="font-headline text-sm font-semibold text-[#1B1B24]">
+              Saved Templates ({savedTemplates.length})
+            </h2>
           </div>
+          <Link href="/exports" className="text-xs font-medium text-[#3525CD] hover:underline">
+            Go to Export Builder
+          </Link>
+        </div>
 
-          {/* Column Rows */}
-          <div className="divide-y divide-white/10 rounded-xl border border-white/10">
-            {rows.map((row, index) => {
-              const isMapped = Boolean(row.mappedField);
+        {savedTemplates.length === 0 ? (
+          <p className="mt-3 text-xs text-[#464555]">
+            No templates saved yet. Customize the columns below and click Save Template.
+          </p>
+        ) : (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {savedTemplates.map((tpl) => {
+              const active = activeTemplateId === tpl.id;
               return (
                 <div
-                  key={row.id}
-                  className="grid grid-cols-1 items-center gap-3 p-3 transition hover:bg-white/[0.03] sm:grid-cols-12"
+                  key={tpl.id}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs ${
+                    active
+                      ? 'border-[#3525CD] bg-[#F2EFFF] text-[#3525CD]'
+                      : 'border-[#E3E0F4] bg-[#F8F7FC] text-[#1B1B24]'
+                  }`}
                 >
-                  {/* Order Controls */}
-                  <div className="flex items-center gap-1 sm:col-span-2">
-                    <span className="w-5 text-center font-mono text-xs text-zinc-400">
-                      {index + 1}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleMove(index, -1)}
-                      disabled={index === 0}
-                      aria-label={`Move ${row.header} up`}
-                      className="rounded-md p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white disabled:opacity-30"
-                    >
-                      <ArrowUp className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleMove(index, 1)}
-                      disabled={index === rows.length - 1}
-                      aria-label={`Move ${row.header} down`}
-                      className="rounded-md p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white disabled:opacity-30"
-                    >
-                      <ArrowDown className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Header Name Input */}
-                  <div className="sm:col-span-4">
-                    <label htmlFor={`header-${row.id}`} className="sr-only">
-                      Export Column Header
-                    </label>
-                    <input
-                      id={`header-${row.id}`}
-                      type="text"
-                      value={row.header}
-                      maxLength={100}
-                      onChange={(e) => handleHeaderRename(row.id, e.target.value)}
-                      className="w-full rounded-lg border border-white/10 bg-[#121316] px-2.5 py-1.5 text-sm font-medium text-white outline-none focus:border-[#C6F432]/60"
-                    />
-                  </div>
-
-                  {/* Field Selector */}
-                  <div className="sm:col-span-4">
-                    <label htmlFor={`field-${row.id}`} className="sr-only">
-                      Mapped Supported Field
-                    </label>
-                    <select
-                      id={`field-${row.id}`}
-                      value={row.mappedField ?? ''}
-                      onChange={(e) => handleMappingChange(row.id, e.target.value)}
-                      className="w-full rounded-lg border border-white/10 bg-[#121316] px-2.5 py-1.5 text-sm text-zinc-200 outline-none focus:border-[#C6F432]/60"
-                    >
-                      <option value="">-- Unsupported (Export Blank) --</option>
-                      {SUPPORTED_FIELDS.map((field) => (
-                        <option key={field.key} value={field.key}>
-                          {field.label} ({field.group})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Status + Remove */}
-                  <div className="flex items-center justify-between gap-2 sm:col-span-2 sm:justify-end">
-                    <span
-                      className={
-                        isMapped
-                          ? 'rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300 ring-1 ring-emerald-500/30'
-                          : 'rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300 ring-1 ring-amber-500/30'
-                      }
-                    >
-                      {isMapped ? 'Mapped' : 'Blank'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemove(row.id)}
-                      aria-label={`Remove column ${row.header}`}
-                      className="rounded-md p-1.5 text-zinc-400 transition hover:bg-red-500/15 hover:text-red-400"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSavedTemplate(tpl)}
+                    className="font-medium hover:underline"
+                  >
+                    {tpl.name} ({tpl.headers.length} cols)
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete template ${tpl.name}`}
+                    onClick={() => setDeleteTarget(tpl)}
+                    className="ml-1 rounded p-0.5 text-[#464555] hover:bg-[#FFDAD6] hover:text-[#93000A]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
                 </div>
               );
             })}
           </div>
+        )}
+      </section>
 
-          {/* Add Custom Column Bar */}
-          <form onSubmit={handleAddColumn} className="flex flex-col gap-2 sm:flex-row">
-            <label htmlFor="new-column-input" className="sr-only">
-              Add a column header
+      {/* Column Mapping Editor */}
+      <section className="rounded-xl border border-[#E3E0F4] bg-white p-5 space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="w-full max-w-md">
+            <label htmlFor="template-name" className="mb-1 block text-xs font-medium text-[#1B1B24]">
+              Template Name
             </label>
             <input
-              id="new-column-input"
+              id="template-name"
               type="text"
-              value={newColumnHeader}
-              onChange={(e) => setNewColumnHeader(e.target.value)}
-              maxLength={100}
-              placeholder="Add column header (e.g. Website, Owner Notes)..."
-              className="flex-1 rounded-lg border border-white/10 bg-[#121316] px-3 py-2 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-[#C6F432]/60"
+              value={templateName}
+              onChange={(e) => setTemplateName(e.target.value)}
+              maxLength={150}
+              placeholder="e.g. Dhaka Clinics Outreach Sheet"
+              className="w-full rounded-lg border border-[#E3E0F4] bg-white px-3 py-2 text-sm text-[#1B1B24]"
             />
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.06] px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10"
-            >
-              <Plus className="h-4 w-4" />
-              Add Column
-            </button>
-          </form>
-        </section>
+          </div>
 
-        {/* Right: Export Filters & Policy Notice */}
-        <aside className="space-y-4 lg:col-span-4">
-          <div className="glass-card rounded-2xl p-5">
-            <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-white">
-              <SlidersHorizontal className="h-4 w-4 text-[#C6F432]" />
-              <h2>Pre-Export Filters</h2>
-            </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusChip tone="success" label={`${stats.mapped} Mapped`} />
+            <StatusChip tone="warning" label={`${stats.unsupported.length} Unsupported (Blank)`} />
+          </div>
+        </div>
 
-            <div className="space-y-3.5 text-sm">
-              <label className="flex cursor-pointer items-start gap-2.5">
-                <input
-                  type="checkbox"
-                  checked={validEmailOnly}
-                  onChange={(e) => setValidEmailOnly(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900"
-                />
-                <span>
-                  <span className="block font-medium text-white">
-                    Valid emails only
-                  </span>
-                  <span className="block text-xs text-zinc-400">
-                    Include only leads marked VALID by four-state email analysis.
-                  </span>
-                </span>
-              </label>
+        <div className="divide-y divide-[#E3E0F4] rounded-lg border border-[#E3E0F4]">
+          {rows.map((row, index) => {
+            const isMapped = Boolean(row.mappedField);
+            return (
+              <div
+                key={row.id}
+                className="grid grid-cols-1 items-center gap-3 p-3 sm:grid-cols-12"
+              >
+                <div className="flex items-center gap-1 sm:col-span-2">
+                  <span className="w-6 text-center font-mono text-xs text-[#464555]">{index + 1}</span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    disabled={index === 0}
+                    aria-label={`Move ${row.header} up`}
+                    onClick={() => handleMove(index, -1)}
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    disabled={index === rows.length - 1}
+                    aria-label={`Move ${row.header} down`}
+                    onClick={() => handleMove(index, 1)}
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                </div>
 
-              <label className="flex cursor-pointer items-start gap-2.5">
-                <input
-                  type="checkbox"
-                  checked={noWebsiteOnly}
-                  onChange={(e) => setNoWebsiteOnly(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-white/20 bg-[#121316] text-[#C6F432] focus:ring-[#C6F432]"
-                />
-                <span>
-                  <span className="block font-medium text-white">
-                    No-website businesses only
-                  </span>
-                  <span className="block text-xs text-zinc-400">
-                    Target businesses missing a website for web design outreach.
-                  </span>
-                </span>
-              </label>
+                <div className="sm:col-span-4">
+                  <label htmlFor={`header-${row.id}`} className="sr-only">
+                    Column header name
+                  </label>
+                  <input
+                    id={`header-${row.id}`}
+                    type="text"
+                    value={row.header}
+                    maxLength={100}
+                    onChange={(e) =>
+                      setRows((prev) =>
+                        prev.map((r) => (r.id === row.id ? { ...r, header: e.target.value } : r)),
+                      )
+                    }
+                    className="w-full rounded-lg border border-[#E3E0F4] bg-white px-2.5 py-1.5 text-sm text-[#1B1B24]"
+                  />
+                </div>
 
-              <div className="pt-1">
-                <label
-                  htmlFor="lead-status-filter"
-                  className="mb-1 block text-xs font-medium text-zinc-400"
-                >
-                  Lead Lifecycle Status
-                </label>
-                <select
-                  id="lead-status-filter"
-                  value={leadStatusFilter}
-                  onChange={(e) =>
-                    setLeadStatusFilter(e.target.value as '' | 'NEW' | 'QUALIFIED' | 'EXCLUDED')
-                  }
-                  className="w-full rounded-lg border border-white/10 bg-[#121316] px-3 py-2 text-sm text-zinc-200 outline-none focus:border-[#C6F432]/60"
-                >
-                  <option value="">All statuses</option>
-                  <option value="NEW">NEW</option>
-                  <option value="QUALIFIED">QUALIFIED</option>
-                  <option value="EXCLUDED">EXCLUDED</option>
-                </select>
+                <div className="sm:col-span-4">
+                  <label htmlFor={`field-${row.id}`} className="sr-only">
+                    Mapped workspace field
+                  </label>
+                  <select
+                    id={`field-${row.id}`}
+                    value={row.mappedField ?? ''}
+                    onChange={(e) =>
+                      setRows((prev) =>
+                        prev.map((r) =>
+                          r.id === row.id ? { ...r, mappedField: e.target.value || null } : r,
+                        ),
+                      )
+                    }
+                    className="w-full rounded-lg border border-[#E3E0F4] bg-white px-2.5 py-1.5 text-sm text-[#1B1B24]"
+                  >
+                    <option value="">-- Unsupported (Export Blank) --</option>
+                    {SUPPORTED_FIELDS.map((field) => (
+                      <option key={field.key} value={field.key}>
+                        {field.label} ({field.group})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 sm:col-span-2 sm:justify-end">
+                  <StatusChip
+                    tone={isMapped ? 'success' : 'warning'}
+                    label={isMapped ? 'Mapped' : 'Unsupported'}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Remove column ${row.header}`}
+                    onClick={() => setRows((prev) => prev.filter((r) => r.id !== row.id))}
+                  >
+                    <Trash2 className="h-4 w-4 text-[#93000A]" aria-hidden="true" />
+                  </Button>
+                </div>
               </div>
-            </div>
-          </div>
+            );
+          })}
+        </div>
 
-          <div className="glass-card rounded-2xl p-5 text-xs leading-relaxed text-zinc-400">
-            <p className="mb-1.5 font-semibold text-white">
-              Export Safeguards (v1.1)
-            </p>
-            <ul className="list-disc space-y-1 pl-4">
-              <li>Exact header names and order are preserved in the generated XLSX.</li>
-              <li>Formula-like cells (=, +, -, @) are automatically neutralized on export.</li>
-              <li>A separate Sources &amp; Metadata worksheet records field provenance.</li>
-              <li>Unsupported columns stay blank and are listed on an Unsupported Columns tab.</li>
-            </ul>
-          </div>
-        </aside>
-      </div>
+        <form onSubmit={handleAddColumn} className="flex flex-col gap-2 sm:flex-row">
+          <label htmlFor="new-column-input" className="sr-only">
+            Add column header
+          </label>
+          <input
+            id="new-column-input"
+            type="text"
+            value={newColumnHeader}
+            onChange={(e) => setNewColumnHeader(e.target.value)}
+            maxLength={100}
+            placeholder="Add column header (e.g. Website Class, Notes)..."
+            className="flex-1 rounded-lg border border-[#E3E0F4] bg-white px-3 py-2 text-sm text-[#1B1B24]"
+          />
+          <Button type="submit" variant="secondary">
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add Column
+          </Button>
+        </form>
+      </section>
 
-      {/* Bottom: Live Sample Mapping Preview */}
-      <section className="glass-card rounded-2xl p-5">
+      {/* Output Sample Preview */}
+      <section className="rounded-xl border border-[#E3E0F4] bg-white p-5">
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Table2 className="h-4 w-4 text-[#C6F432]" />
-            <h2 className="text-sm font-semibold text-white">
-              XLSX Output Preview (Sample Row)
+            <Table2 className="h-4 w-4 text-[#3525CD]" aria-hidden="true" />
+            <h2 className="font-headline text-sm font-semibold text-[#1B1B24]">
+              Output Preview (Exact Column Order)
             </h2>
           </div>
-          <span className="text-xs text-zinc-500">
-            {rows.length} column{rows.length === 1 ? '' : 's'}
+          <span className="inline-flex items-center gap-1 text-xs text-[#464555]">
+            <CheckCircle2 className="h-3.5 w-3.5 text-[#14532D]" aria-hidden="true" />
+            Formula cells neutralized on export
           </span>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-white/10">
-          <table className="min-w-full divide-y divide-white/10 text-left text-xs">
-            <thead className="bg-white/[0.03]">
+        <div className="overflow-x-auto rounded-lg border border-[#E3E0F4]">
+          <table className="min-w-full divide-y divide-[#E3E0F4] text-left text-xs">
+            <thead className="bg-[#F8F7FC] text-[#1B1B24]">
               <tr>
                 {rows.map((row) => (
-                  <th
-                    key={row.id}
-                    scope="col"
-                    className="whitespace-nowrap px-3.5 py-2.5 font-semibold text-zinc-200"
-                  >
+                  <th key={row.id} scope="col" className="whitespace-nowrap px-3.5 py-2.5 font-semibold">
                     {row.header || '(Untitled)'}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/10 bg-[#121316]">
+            <tbody className="bg-white">
               <tr>
                 {rows.map((row) => {
                   const field = row.mappedField ? SUPPORTED_FIELD_MAP.get(row.mappedField) : null;
                   return (
-                    <td
-                      key={row.id}
-                      className="whitespace-nowrap px-3.5 py-2.5 text-zinc-300"
-                    >
+                    <td key={row.id} className="whitespace-nowrap px-3.5 py-2.5 text-[#464555]">
                       {field ? (
                         field.sampleValue
                       ) : (
-                        <span className="italic text-amber-300">
-                          (blank — unsupported)
-                        </span>
+                        <span className="italic text-[#78350F]">(blank — unsupported)</span>
                       )}
                     </td>
                   );
@@ -771,6 +654,17 @@ export default function TemplateMapperStudio() {
           </table>
         </div>
       </section>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete saved template?"
+        description={`"${deleteTarget?.name ?? ''}" will be removed from this workspace. Past exports remain unaffected.`}
+        confirmLabel="Delete Template"
+        variant="danger"
+        loading={deleting}
+        onConfirm={handleDeleteTemplate}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

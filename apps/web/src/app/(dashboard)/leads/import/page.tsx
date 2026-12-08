@@ -1,5 +1,7 @@
-import { ScrapeJobsPanel } from '@/components/imports/scrape-jobs-panel';
+'use client';
 
-export default function LeadImportPage() {
-  return <ScrapeJobsPanel />;
+import { ImportWizard } from '@/components/imports/ImportWizard';
+
+export default function LeadsImportPage() {
+  return <ImportWizard />;
 }

@@ -1,71 +1,36 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertTriangle,
-  Building2,
+  ArrowUpDown,
+  Columns3,
+  Download,
   ExternalLink,
-  FileSpreadsheet,
-  Globe,
-  GlobeLock,
-  Loader2,
-  Mail,
-  MapPin,
-  Phone,
   RefreshCw,
   Search,
   ShieldCheck,
-  X,
+  Trash2,
 } from 'lucide-react';
-import { GlassCard } from '@/components/ui/GlassCard';
-import EmailStatusBadge, {
-  EmailValidationStatusValue,
-} from '@/components/leads/EmailStatusBadge';
-
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(
-  /\/$/,
-  '',
-);
-
-interface FieldProvenance {
-  source?: string;
-  confidence?: number;
-  fetchedAt?: string;
-}
-
-interface WebsiteAuditSummary {
-  id: string;
-  cleanedContentSummary?: string | null;
-  hasHttps?: boolean | null;
-  hasMobileViewport?: boolean | null;
-  findings?: Array<{ claim?: string; evidenceSnippet?: string; severity?: string }>;
-}
-
-interface LeadRecord {
-  id: string;
-  businessName?: string | null;
-  category?: string | null;
-  businessCategory?: string | null;
-  email?: string | null;
-  businessEmail?: string | null;
-  emailStatus?: EmailValidationStatusValue;
-  emailReasonCode?: string | null;
-  emailSuggestion?: string | null;
-  phone?: string | null;
-  businessPhone?: string | null;
-  address?: string | null;
-  location?: string | null;
-  city?: string | null;
-  country?: string | null;
-  websiteUrl?: string | null;
-  website?: string | null;
-  status?: string | null;
-  fieldSources?: Record<string, FieldProvenance> | null;
-  websiteAudits?: WebsiteAuditSummary[];
-}
-
-type FilterTab = 'ALL' | 'VALID' | 'RISKY' | 'INVALID' | 'UNKNOWN' | 'NO_WEBSITE';
+import {
+  leadsListResponseSchema,
+  type EmailValidationStatus,
+  type LeadRecord,
+  type WebsiteClass,
+} from '@/contracts';
+import { apiRequest } from '@/lib/api-client';
+import { maskEmailForViewer, useCan } from '@/lib/auth-context';
+import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import {
+  EmptyState,
+  ErrorState,
+  ForbiddenState,
+  LoadingSkeleton,
+  StatusChip,
+} from '@/components/ui/StatePanels';
+import { useToast } from '@/components/ui/ToastProvider';
+import EmailStatusBadge from './EmailStatusBadge';
 
 function safeExternalHref(url?: string | null): string | null {
   if (!url) return null;
@@ -77,408 +42,588 @@ function safeExternalHref(url?: string | null): string | null {
   }
 }
 
-export default function LeadsWorkspace() {
-  const [leads, setLeads] = useState<LeadRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<FilterTab>('ALL');
-  const [selectedLead, setSelectedLead] = useState<LeadRecord | null>(null);
+const WEBSITE_CLASS_LABELS: Record<WebsiteClass, string> = {
+  NO_WEBSITE: 'No website',
+  SOCIAL_ONLY: 'Social only',
+  BROKEN: 'Broken site',
+  OUTDATED: 'Outdated site',
+  FUNCTIONAL: 'Functional',
+};
 
-  const loadLeads = async () => {
+export default function LeadsWorkspace() {
+  const canWrite = useCan('leads:write');
+  const canDelete = useCan('leads:delete');
+  const canExport = useCan('exports:manage');
+  const canSeeUnmaskedEmail = useCan('leads:email_unmasked');
+  const toast = useToast();
+
+  const [leads, setLeads] = useState<LeadRecord[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [limit] = useState(20);
+
+  const [search, setSearch] = useState('');
+  const [emailStatus, setEmailStatus] = useState<'' | EmailValidationStatus>('');
+  const [websiteClass, setWebsiteClass] = useState<'' | WebsiteClass>('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
+  const [sortBy, setSortBy] = useState<'createdAt' | 'businessName' | 'city'>('createdAt');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+
+  const [visibleCols, setVisibleCols] = useState({
+    contact: true,
+    emailStatus: true,
+    websiteClass: true,
+    location: true,
+    source: false,
+  });
+  const [showColMenu, setShowColMenu] = useState(false);
+
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(true);
+  const [forbidden, setForbidden] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [requestId, setRequestId] = useState<string | null>(null);
+
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+
+  const loadLeads = useCallback(async () => {
     setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`${API_BASE}/leads?limit=100`, { credentials: 'include' });
-      if (!res.ok) throw new Error('Could not load leads from your workspace.');
-      const data = await res.json();
-      const list: LeadRecord[] = Array.isArray(data)
-        ? data
-        : (data?.leads ?? data?.data ?? []);
-      setLeads(list);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch leads.');
-    } finally {
-      setLoading(false);
+    setErrorMsg(null);
+    setForbidden(false);
+
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+      sortBy,
+      sortDir,
+    });
+    if (search.trim()) params.set('search', search.trim());
+    if (emailStatus) params.set('emailStatus', emailStatus);
+    if (websiteClass) params.set('websiteClass', websiteClass);
+    if (statusFilter) params.set('status', statusFilter);
+    if (sourceFilter) params.set('source', sourceFilter);
+
+    const res = await apiRequest(`/leads?${params.toString()}`, {
+      schema: leadsListResponseSchema,
+    });
+
+    if (res.status === 403) {
+      setForbidden(true);
+    } else if (!res.ok) {
+      setErrorMsg(res.error ?? 'Failed to load leads.');
+      setRequestId(res.requestId);
+    } else if (res.data) {
+      setLeads(res.data.data);
+      setTotal(res.data.meta.total);
+      setTotalPages(res.data.meta.totalPages);
+      setSelectedIds(new Set());
+    }
+    setLoading(false);
+  }, [page, limit, sortBy, sortDir, search, emailStatus, websiteClass, statusFilter, sourceFilter]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadLeads();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadLeads]);
+
+  const toggleSelectAll = () => {
+    if (selectedIds.size === leads.length && leads.length > 0) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(leads.map((l) => l.id)));
     }
   };
 
-  useEffect(() => {
-    loadLeads();
-  }, []);
-
-  const getEmail = (l: LeadRecord) => l.email ?? l.businessEmail ?? null;
-  const getPhone = (l: LeadRecord) => l.phone ?? l.businessPhone ?? null;
-  const getWebsite = (l: LeadRecord) => l.websiteUrl ?? l.website ?? null;
-  const getCategory = (l: LeadRecord) => l.category ?? l.businessCategory ?? null;
-
-  const counts = useMemo(() => {
-    return {
-      ALL: leads.length,
-      VALID: leads.filter((l) => l.emailStatus === 'VALID').length,
-      RISKY: leads.filter((l) => l.emailStatus === 'RISKY').length,
-      INVALID: leads.filter((l) => l.emailStatus === 'INVALID').length,
-      UNKNOWN: leads.filter((l) => l.emailStatus === 'UNKNOWN').length,
-      NO_WEBSITE: leads.filter((l) => !getWebsite(l)).length,
-    };
-  }, [leads]);
-
-  const filteredLeads = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return leads.filter((lead) => {
-      const site = getWebsite(lead);
-      if (activeTab === 'NO_WEBSITE' && site) return false;
-      if (
-        activeTab !== 'ALL' &&
-        activeTab !== 'NO_WEBSITE' &&
-        lead.emailStatus !== activeTab
-      ) {
-        return false;
-      }
-
-      if (!q) return true;
-      return [
-        lead.businessName,
-        getCategory(lead),
-        getEmail(lead),
-        lead.city,
-        getPhone(lead),
-        lead.address ?? lead.location,
-      ]
-        .filter(Boolean)
-        .some((val) => String(val).toLowerCase().includes(q));
+  const toggleRow = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
     });
-  }, [leads, activeTab, query]);
+  };
 
-  const tabs: Array<{ key: FilterTab; label: string }> = [
-    { key: 'ALL', label: `All (${counts.ALL})` },
-    { key: 'VALID', label: `Valid (${counts.VALID})` },
-    { key: 'RISKY', label: `Risky (${counts.RISKY})` },
-    { key: 'INVALID', label: `Invalid (${counts.INVALID})` },
-    { key: 'UNKNOWN', label: `Unknown (${counts.UNKNOWN})` },
-    { key: 'NO_WEBSITE', label: `No Website (${counts.NO_WEBSITE})` },
-  ];
+  const handleBulkValidate = async () => {
+    if (selectedIds.size === 0 || bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      const res = await apiRequest('/leads/validate-emails', {
+        method: 'POST',
+        body: { leadIds: Array.from(selectedIds) },
+      });
+      if (!res.ok) {
+        toast.error(res.error ?? 'Email validation failed.');
+        return;
+      }
+      toast.success(`Validated ${selectedIds.size} selected lead emails.`);
+      await loadLeads();
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleBulkStatus = async (nextStatus: string) => {
+    if (selectedIds.size === 0 || bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      const res = await apiRequest('/leads/bulk/status', {
+        method: 'POST',
+        body: { ids: Array.from(selectedIds), status: nextStatus },
+      });
+      if (!res.ok) {
+        toast.error(res.error ?? 'Bulk status update failed.');
+        return;
+      }
+      toast.success(`Updated ${selectedIds.size} leads to ${nextStatus}.`);
+      await loadLeads();
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleConfirmBulkDelete = async () => {
+    if (selectedIds.size === 0 || bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      const res = await apiRequest('/leads/bulk/delete', {
+        method: 'POST',
+        body: { ids: Array.from(selectedIds) },
+      });
+      if (!res.ok) {
+        toast.error(res.error ?? 'Could not delete leads.');
+        return;
+      }
+      toast.success(`Deleted ${selectedIds.size} leads.`);
+      setConfirmDeleteOpen(false);
+      await loadLeads();
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  if (forbidden) {
+    return (
+      <div className="mx-auto w-full max-w-6xl p-4 sm:p-6">
+        <ForbiddenState />
+      </div>
+    );
+  }
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
+    <div className="mx-auto w-full max-w-[1440px] space-y-5 p-4 sm:p-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1">
-          <p className="font-mono text-xs tracking-widest text-[#C6F432] uppercase">
-            Lead Directory
-          </p>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">
-            Leads &amp; 4-State Email Analysis
-          </h1>
-          <p className="text-sm text-zinc-400">
-            Inspect field-level provenance, website audits, and campaign eligibility. Invalid
-            addresses are permanently blocked from sending.
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <h1 className="font-headline text-2xl font-semibold text-[#1B1B24]">Leads directory</h1>
+          <p className="mt-1 text-sm text-[#464555]">
+            {total.toLocaleString()} workspace leads. Filter by website class, 4-state email status,
+            source, or search across records.
+            {!canSeeUnmaskedEmail && ' Email addresses are masked for Viewer access.'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={loadLeads}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={() => void loadLeads()} loading={loading}>
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Refresh
-          </button>
-          <Link
-            href="/templates"
-            className="btn-lime inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs"
-          >
-            <FileSpreadsheet className="h-3.5 w-3.5" />
-            Export Filtered XLSX
-          </Link>
+          </Button>
+          {canExport && (
+            <Link
+              href="/exports"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#3525CD] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2B1EB0] sm:min-h-[34px]"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Export Excel
+            </Link>
+          )}
         </div>
       </div>
 
-      {/* Filter Pills + Search */}
-      <GlassCard padding="sm" className="space-y-3">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {tabs.map((tab) => {
-              const active = activeTab === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setActiveTab(tab.key)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                    active
-                      ? 'bg-[#C6F432] text-[#0B0B0C]'
-                      : 'border border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="relative w-full md:w-72">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+      {/* Filters & Column Controls */}
+      <section
+        aria-label="Lead filters"
+        className="space-y-3 rounded-xl border border-[#E3E0F4] bg-white p-4 shadow-xs"
+      >
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+          <div className="relative md:col-span-4">
+            <label htmlFor="leads-search" className="sr-only">
+              Search leads
+            </label>
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#464555]"
+              aria-hidden="true"
+            />
             <input
+              id="leads-search"
               type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search business, email, city..."
-              aria-label="Search leads"
-              className="w-full rounded-xl border border-white/10 bg-white/[0.04] py-2 pr-3 pl-9 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#C6F432]/60"
+              className="w-full rounded-lg border border-[#E3E0F4] bg-[#F8F7FC] py-2 pr-3 pl-9 text-xs text-[#1B1B24] focus:border-[#3525CD] focus:bg-white focus:outline-none"
             />
           </div>
+
+          <div className="md:col-span-2">
+            <label htmlFor="filter-website-class" className="sr-only">
+              Filter by website class
+            </label>
+            <select
+              id="filter-website-class"
+              value={websiteClass}
+              onChange={(e) => {
+                setWebsiteClass(e.target.value as '' | WebsiteClass);
+                setPage(1);
+              }}
+              className="w-full rounded-lg border border-[#E3E0F4] bg-[#F8F7FC] px-2.5 py-2 text-xs text-[#1B1B24]"
+            >
+              <option value="">All website classes</option>
+              <option value="NO_WEBSITE">No website</option>
+              <option value="SOCIAL_ONLY">Social only</option>
+              <option value="BROKEN">Broken site</option>
+              <option value="OUTDATED">Outdated site</option>
+              <option value="FUNCTIONAL">Functional</option>
+            </select>
+          </div>
+
+          <div className="md:col-span-2">
+            <label htmlFor="filter-email-status" className="sr-only">
+              Filter by email status
+            </label>
+            <select
+              id="filter-email-status"
+              value={emailStatus}
+              onChange={(e) => {
+                setEmailStatus(e.target.value as '' | EmailValidationStatus);
+                setPage(1);
+              }}
+              className="w-full rounded-lg border border-[#E3E0F4] bg-[#F8F7FC] px-2.5 py-2 text-xs text-[#1B1B24]"
+            >
+              <option value="">All email states</option>
+              <option value="VALID">Valid</option>
+              <option value="RISKY">Risky</option>
+              <option value="INVALID">Invalid</option>
+              <option value="UNKNOWN">Unknown</option>
+            </select>
+          </div>
+
+          <div className="md:col-span-2">
+            <label htmlFor="filter-status" className="sr-only">
+              Filter by lead status
+            </label>
+            <select
+              id="filter-status"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+              className="w-full rounded-lg border border-[#E3E0F4] bg-[#F8F7FC] px-2.5 py-2 text-xs text-[#1B1B24]"
+            >
+              <option value="">All pipeline statuses</option>
+              <option value="NEW">New</option>
+              <option value="READY">Ready</option>
+              <option value="ANALYZED">Analyzed</option>
+              <option value="QUALIFIED">Qualified</option>
+              <option value="CONTACTED">Contacted</option>
+              <option value="EXCLUDED">Excluded</option>
+            </select>
+          </div>
+
+          <div className="md:col-span-2">
+            <label htmlFor="filter-source" className="sr-only">
+              Filter by source
+            </label>
+            <select
+              id="filter-source"
+              value={sourceFilter}
+              onChange={(e) => {
+                setSourceFilter(e.target.value);
+                setPage(1);
+              }}
+              className="w-full rounded-lg border border-[#E3E0F4] bg-[#F8F7FC] px-2.5 py-2 text-xs text-[#1B1B24]"
+            >
+              <option value="">All sources</option>
+              <option value="AREA_SEARCH">Area search</option>
+              <option value="CSV_IMPORT">CSV/Excel import</option>
+            </select>
+          </div>
         </div>
-      </GlassCard>
 
-      {error && (
-        <div
-          role="alert"
-          className="flex items-center gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200"
-        >
-          <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
-          <span>{error}</span>
-        </div>
-      )}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E3E0F4] pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setSortBy('businessName');
+                setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+              }}
+            >
+              <ArrowUpDown className="h-3.5 w-3.5" aria-hidden="true" />
+              Sort: {sortBy} ({sortDir})
+            </Button>
 
-      {/* Leads Table */}
-      <GlassCard padding="none" className="overflow-hidden">
-        {loading ? (
-          <div className="flex items-center justify-center gap-2 py-16 text-sm text-zinc-400">
-            <Loader2 className="h-4 w-4 animate-spin text-[#C6F432]" />
-            <span>Loading workspace leads...</span>
-          </div>
-        ) : filteredLeads.length === 0 ? (
-          <div className="py-16 text-center text-sm text-zinc-400">
-            No leads match the current filter. Try switching tabs or running the AI Lead Agent.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-white/10 text-left text-xs">
-              <thead className="bg-white/[0.03] text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
-                <tr>
-                  <th className="px-4 py-3.5">Business</th>
-                  <th className="px-4 py-3.5">Contact &amp; Email</th>
-                  <th className="px-4 py-3.5">Email Analysis</th>
-                  <th className="px-4 py-3.5">Website</th>
-                  <th className="px-4 py-3.5">Location</th>
-                  <th className="px-4 py-3.5 text-right">Details</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/[0.07]">
-                {filteredLeads.map((lead) => {
-                  const email = getEmail(lead);
-                  const phone = getPhone(lead);
-                  const website = getWebsite(lead);
-                  const category = getCategory(lead);
-                  const safeSite = safeExternalHref(website);
-
-                  return (
-                    <tr
-                      key={lead.id}
-                      onClick={() => setSelectedLead(lead)}
-                      className="cursor-pointer transition hover:bg-white/[0.04]"
-                    >
-                      <td className="px-4 py-3.5">
-                        <p className="font-medium text-white">
-                          {lead.businessName || '(Unnamed Business)'}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-zinc-400">
-                          {category || 'Uncategorized'} · {lead.status || 'NEW'}
-                        </p>
-                      </td>
-
-                      <td className="px-4 py-3.5">
-                        <p className="font-mono text-zinc-200">{email || '—'}</p>
-                        {phone && <p className="mt-0.5 text-[11px] text-zinc-400">{phone}</p>}
-                      </td>
-
-                      <td className="px-4 py-3.5">
-                        <EmailStatusBadge
-                          status={lead.emailStatus}
-                          reasonCode={lead.emailReasonCode}
-                          suggestion={lead.emailSuggestion}
-                          hasEmail={Boolean(email)}
-                        />
-                      </td>
-
-                      <td className="px-4 py-3.5">
-                        {safeSite ? (
-                          <a
-                            href={safeSite}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1 text-zinc-200 hover:text-[#C6F432]"
-                          >
-                            <Globe className="h-3.5 w-3.5" />
-                            <span>Visit</span>
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#C6F432]/12 px-2.5 py-0.5 text-[11px] font-medium text-[#C6F432]">
-                            <GlobeLock className="h-3 w-3" />
-                            No Website
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="px-4 py-3.5 text-zinc-300">
-                        {lead.city || lead.location || '—'}
-                        {lead.country ? `, ${lead.country}` : ''}
-                      </td>
-
-                      <td className="px-4 py-3.5 text-right">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedLead(lead);
-                          }}
-                          className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-white hover:border-[#C6F432]/40"
-                        >
-                          Inspect
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </GlassCard>
-
-      {/* Slide-Over Lead Provenance & Website Audit Drawer */}
-      {selectedLead && (
-        <div className="fixed inset-0 z-50 flex justify-end">
-          <div
-            className="fixed inset-0 bg-black/75 backdrop-blur-xs"
-            onClick={() => setSelectedLead(null)}
-          />
-          <aside className="relative z-10 flex h-full w-full max-w-lg flex-col overflow-y-auto border-l border-white/10 bg-[#121316] p-6 text-white shadow-2xl">
-            <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
-              <div>
-                <p className="font-mono text-[11px] tracking-wider text-[#C6F432] uppercase">
-                  Lead Record &amp; Provenance
-                </p>
-                <h2 className="mt-1 text-lg font-semibold text-white">
-                  {selectedLead.businessName || 'Unnamed Lead'}
-                </h2>
-                <p className="text-xs text-zinc-400">
-                  {getCategory(selectedLead) || 'Business'} · Status: {selectedLead.status || 'NEW'}
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Close lead details"
-                onClick={() => setSelectedLead(null)}
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
+            <div className="relative">
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-expanded={showColMenu}
+                onClick={() => setShowColMenu((v) => !v)}
               >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="mt-5 space-y-5 text-sm">
-              {/* Contact Summary */}
-              <div className="space-y-2.5 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-xs">
-                <div className="flex items-center gap-2 text-zinc-300">
-                  <Mail className="h-4 w-4 text-zinc-500" />
-                  <span className="font-mono">{getEmail(selectedLead) || 'No email collected'}</span>
-                </div>
-                <div className="flex items-center gap-2 text-zinc-300">
-                  <Phone className="h-4 w-4 text-zinc-500" />
-                  <span>{getPhone(selectedLead) || 'No phone'}</span>
-                </div>
-                <div className="flex items-center gap-2 text-zinc-300">
-                  <MapPin className="h-4 w-4 text-zinc-500" />
-                  <span>
-                    {[selectedLead.address ?? selectedLead.location, selectedLead.city, selectedLead.country]
-                      .filter(Boolean)
-                      .join(', ') || 'No address'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 text-zinc-300">
-                  <Building2 className="h-4 w-4 text-zinc-500" />
-                  <span>{getWebsite(selectedLead) || 'No website detected'}</span>
-                </div>
-              </div>
-
-              {/* Email Validation Status */}
-              <div className="space-y-2">
-                <h3 className="text-xs font-semibold tracking-wider text-zinc-400 uppercase">
-                  Email Validation Gate
-                </h3>
-                <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-                  <EmailStatusBadge
-                    status={selectedLead.emailStatus}
-                    reasonCode={selectedLead.emailReasonCode}
-                    suggestion={selectedLead.emailSuggestion}
-                    hasEmail={Boolean(getEmail(selectedLead))}
-                  />
-                </div>
-              </div>
-
-              {/* Field Provenance */}
-              {selectedLead.fieldSources && Object.keys(selectedLead.fieldSources).length > 0 && (
-                <div className="space-y-2">
-                  <h3 className="text-xs font-semibold tracking-wider text-zinc-400 uppercase">
-                    Field Provenance (Traceable Sources)
-                  </h3>
-                  <div className="divide-y divide-white/10 rounded-xl border border-white/10 bg-white/[0.03] text-xs">
-                    {Object.entries(selectedLead.fieldSources).map(([field, meta]) => (
-                      <div key={field} className="flex items-center justify-between px-3.5 py-2.5">
-                        <span className="font-mono text-zinc-200">{field}</span>
-                        <span className="text-zinc-400">
-                          {meta?.source ?? 'unknown'}
-                          {typeof meta?.confidence === 'number'
-                            ? ` · ${Math.round(meta.confidence * 100)}%`
-                            : ''}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Cleaned Website Audit Summary */}
-              {selectedLead.websiteAudits && selectedLead.websiteAudits.length > 0 && (
-                <div className="space-y-2">
-                  <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-zinc-400 uppercase">
-                    <ShieldCheck className="h-3.5 w-3.5 text-[#C6F432]" />
-                    Website Audit Summary (No Raw HTML Stored)
-                  </h3>
-                  {selectedLead.websiteAudits.slice(0, 1).map((audit) => (
-                    <div
-                      key={audit.id}
-                      className="space-y-3 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-xs"
-                    >
-                      <p className="leading-relaxed text-zinc-300">
-                        {audit.cleanedContentSummary || 'Audit completed.'}
-                      </p>
-                      {audit.findings && audit.findings.length > 0 && (
-                        <ul className="space-y-2 border-t border-white/10 pt-3">
-                          {audit.findings.map((f, idx) => (
-                            <li key={idx} className="rounded-lg bg-white/[0.03] p-2.5">
-                              <p className="font-medium text-white">{f.claim}</p>
-                              {f.evidenceSnippet && (
-                                <p className="mt-1 font-mono text-[11px] text-zinc-400">
-                                  Evidence: {f.evidenceSnippet}
-                                </p>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
+                <Columns3 className="h-3.5 w-3.5" aria-hidden="true" />
+                Columns
+              </Button>
+              {showColMenu && (
+                <div className="absolute left-0 z-20 mt-1 w-48 space-y-1.5 rounded-xl border border-[#E3E0F4] bg-white p-3 text-xs shadow-lg">
+                  {Object.entries(visibleCols).map(([key, checked]) => (
+                    <label key={key} className="flex cursor-pointer items-center gap-2 text-[#1B1B24]">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setVisibleCols((prev) => ({
+                            ...prev,
+                            [key]: !prev[key as keyof typeof prev],
+                          }))
+                        }
+                      />
+                      <span className="capitalize">{key}</span>
+                    </label>
                   ))}
                 </div>
               )}
             </div>
-          </aside>
+          </div>
+
+          {selectedIds.size > 0 && canWrite && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-[#3525CD]">
+                {selectedIds.size} selected
+              </span>
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={bulkBusy}
+                onClick={handleBulkValidate}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                Validate emails
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={bulkBusy}
+                onClick={() => void handleBulkStatus('QUALIFIED')}
+              >
+                Mark qualified
+              </Button>
+              {canDelete && (
+                <Button
+                  variant="danger"
+                  size="sm"
+                  loading={bulkBusy}
+                  onClick={() => setConfirmDeleteOpen(true)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Delete
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {errorMsg && (
+        <ErrorState message={errorMsg} requestId={requestId} onRetry={() => void loadLeads()} />
+      )}
+
+      {loading ? (
+        <LoadingSkeleton rows={6} />
+      ) : leads.length === 0 ? (
+        <EmptyState
+          title="No leads match these filters"
+          description="Try clearing filters, running an area search, or uploading a CSV/Excel sheet."
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-[#E3E0F4] bg-white shadow-xs">
+          <table className="w-full min-w-[700px] border-collapse text-left text-xs">
+            <thead className="border-b border-[#E3E0F4] bg-[#F5F2FF] text-[#464555]">
+              <tr>
+                {canWrite && (
+                  <th className="w-10 px-3 py-3">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all leads on this page"
+                      checked={leads.length > 0 && selectedIds.size === leads.length}
+                      onChange={toggleSelectAll}
+                    />
+                  </th>
+                )}
+                <th className="px-4 py-3 font-semibold">Business</th>
+                {visibleCols.contact && <th className="px-4 py-3 font-semibold">Email &amp; phone</th>}
+                {visibleCols.emailStatus && <th className="px-4 py-3 font-semibold">Email check</th>}
+                {visibleCols.websiteClass && <th className="px-4 py-3 font-semibold">Website class</th>}
+                {visibleCols.location && <th className="px-4 py-3 font-semibold">Location</th>}
+                {visibleCols.source && <th className="px-4 py-3 font-semibold">Source</th>}
+                <th className="px-4 py-3 text-right font-semibold">Details</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E3E0F4]">
+              {leads.map((lead) => {
+                const safeSite = safeExternalHref(lead.website);
+                const displayEmail = canSeeUnmaskedEmail
+                  ? lead.businessEmail || '—'
+                  : maskEmailForViewer(lead.businessEmail);
+
+                return (
+                  <tr key={lead.id} className="hover:bg-[#F5F2FF]/50">
+                    {canWrite && (
+                      <td className="px-3 py-3">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${lead.businessName}`}
+                          checked={selectedIds.has(lead.id)}
+                          onChange={() => toggleRow(lead.id)}
+                        />
+                      </td>
+                    )}
+                    <td className="px-4 py-3">
+                      <Link
+                        href={`/leads/${lead.id}`}
+                        className="font-semibold text-[#1B1B24] hover:text-[#3525CD] hover:underline"
+                      >
+                        {lead.businessName}
+                      </Link>
+                      <p className="mt-0.5 text-[11px] text-[#464555]">
+                        {lead.businessCategory ?? 'Uncategorized'} · {lead.status ?? 'NEW'}
+                      </p>
+                    </td>
+
+                    {visibleCols.contact && (
+                      <td className="px-4 py-3">
+                        <p className="font-mono text-[#1B1B24]">{displayEmail}</p>
+                        {lead.businessPhone && (
+                          <a
+                            href={`tel:${lead.businessPhone.replace(/[^+\d]/g, '')}`}
+                            className="mt-0.5 inline-block text-[11px] text-[#464555] hover:text-[#3525CD]"
+                          >
+                            {lead.businessPhone}
+                          </a>
+                        )}
+                      </td>
+                    )}
+
+                    {visibleCols.emailStatus && (
+                      <td className="px-4 py-3">
+                        <EmailStatusBadge
+                          status={lead.emailStatus}
+                          reasonCode={lead.emailReasonCode}
+                          suggestion={lead.emailSuggestion}
+                          hasEmail={Boolean(lead.businessEmail)}
+                        />
+                      </td>
+                    )}
+
+                    {visibleCols.websiteClass && (
+                      <td className="px-4 py-3">
+                        <div className="flex flex-col items-start gap-1">
+                          <StatusChip
+                            tone={
+                              lead.websiteClass === 'FUNCTIONAL'
+                                ? 'success'
+                                : lead.websiteClass === 'BROKEN'
+                                  ? 'danger'
+                                  : lead.websiteClass === 'OUTDATED'
+                                    ? 'warning'
+                                    : 'info'
+                            }
+                            label={WEBSITE_CLASS_LABELS[lead.websiteClass]}
+                          />
+                          {safeSite && (
+                            <a
+                              href={safeSite}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] text-[#3525CD] hover:underline"
+                            >
+                              Visit site <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                            </a>
+                          )}
+                        </div>
+                      </td>
+                    )}
+
+                    {visibleCols.location && (
+                      <td className="px-4 py-3 text-[#464555]">
+                        {[lead.city, lead.country].filter(Boolean).join(', ') || '—'}
+                      </td>
+                    )}
+
+                    {visibleCols.source && (
+                      <td className="px-4 py-3 font-mono text-[11px] text-[#464555]">
+                        {lead.sourceType ?? '—'}
+                      </td>
+                    )}
+
+                    <td className="px-4 py-3 text-right">
+                      <Link
+                        href={`/leads/${lead.id}`}
+                        className="inline-flex min-h-[36px] items-center rounded-lg border border-[#E3E0F4] bg-white px-3 py-1 text-xs font-medium text-[#1B1B24] hover:border-[#3525CD] hover:text-[#3525CD]"
+                      >
+                        Inspect
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+
+          {/* Pagination Footer */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E3E0F4] px-4 py-3 text-xs text-[#464555]">
+            <span>
+              Page {page} of {totalPages} ({total.toLocaleString()} total)
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title={`Delete ${selectedIds.size} selected leads?`}
+        description="Deleted leads are removed from active outreach views. Persistent suppression entries remain protected."
+        confirmLabel="Delete leads"
+        variant="danger"
+        loading={bulkBusy}
+        onConfirm={handleConfirmBulkDelete}
+        onCancel={() => setConfirmDeleteOpen(false)}
+      />
     </div>
   );
 }
