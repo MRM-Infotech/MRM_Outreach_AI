@@ -42,6 +42,8 @@ const SANDBOX_ALGORITHMS = [
 
 type SandboxAlgoId = (typeof SANDBOX_ALGORITHMS)[number]['id'];
 
+const safePct = (n: number): string => (Number.isFinite(n) ? `${Math.round(n)}%` : '0%');
+
 const CLUSTER_STYLE_CLASSES = [
   'border-blue-200 bg-blue-50 text-blue-800',
   'border-amber-200 bg-amber-50 text-amber-800',
@@ -226,7 +228,7 @@ export function IntelligenceMlHub() {
       count > 0
         ? (predictions.reduce((sum, p) => sum + p.probabilityPct, 0) / count).toFixed(1)
         : '0.0';
-    const qualifiedCount = predictions.filter((p) => p.probabilityPct >= 65).length;
+    const qualifiedCount = predictions.filter((p) => p.probabilityPct >= 70).length;
     const target = Math.max(count, 1);
     const targetPct = Math.round((qualifiedCount / target) * 100);
 
@@ -299,14 +301,26 @@ export function IntelligenceMlHub() {
           }))
         : [{ name: 'No active workspace reps', pct: 0 }];
     }
-    const importances = mlMetrics?.randomForest?.featureImportances as Record<string, number> | undefined;
-    if (importances && Object.keys(importances).length > 0) {
+    const importances = mlMetrics?.randomForest?.featureImportances as
+      | Array<{ feature: string; importance: number }>
+      | Record<string, number>
+      | undefined;
+    if (Array.isArray(importances) && importances.length > 0) {
+      return [...importances]
+        .sort((a, b) => (b.importance || 0) - (a.importance || 0))
+        .slice(0, 4)
+        .map((item) => ({
+          name: String(item.feature || 'signal').replace(/_/g, ' '),
+          pct: Number.isFinite(item.importance) ? Math.round(item.importance * 100) : 0,
+        }));
+    }
+    if (importances && !Array.isArray(importances) && Object.keys(importances).length > 0) {
       return Object.entries(importances)
-        .sort((a, b) => b[1] - a[1])
+        .sort((a, b) => Number(b[1]) - Number(a[1]))
         .slice(0, 4)
         .map(([name, val]) => ({
-          name,
-          pct: Math.round(Number(val) * 100),
+          name: name.replace(/_/g, ' '),
+          pct: Number.isFinite(Number(val)) ? Math.round(Number(val) * 100) : 0,
         }));
     }
     return [
@@ -889,12 +903,12 @@ export function IntelligenceMlHub() {
                   <div key={bar.name} className="space-y-1">
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="truncate font-medium text-[#3D4055]">{bar.name}</span>
-                      <span className="font-mono font-semibold text-[#181826]">{bar.pct}%</span>
+                      <span className="font-mono font-semibold text-[#181826]">{safePct(bar.pct)}</span>
                     </div>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#ECEEF7]">
                       <div
                         className="h-full rounded-full bg-[#3B2FD9]"
-                        style={{ width: `${bar.pct * 2}%` }}
+                        style={{ width: `${Math.min(100, Math.max(0, Number.isFinite(bar.pct) ? bar.pct * 2 : 0))}%` }}
                       />
                     </div>
                   </div>
@@ -914,7 +928,7 @@ export function IntelligenceMlHub() {
                   className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-[11px] font-medium ${cluster.classes}`}
                 >
                   <span className="truncate">{cluster.label}</span>
-                  <strong className="shrink-0 font-mono">{cluster.pct}%</strong>
+                  <strong className="shrink-0 font-mono">{safePct(cluster.pct)}</strong>
                 </div>
               ))}
             </div>

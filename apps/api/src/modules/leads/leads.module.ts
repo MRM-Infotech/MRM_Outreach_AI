@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { IntegrationsModule } from '../integrations/integrations.module';
+import { MlModule } from '../ml/ml.module';
 import { LeadsService } from './leads.service';
 import { LeadsController } from './leads.controller';
 import { EmailAnalyzerService } from './services/email-analyzer.service';
@@ -10,7 +11,7 @@ import { BatchScraperService } from './services/batch-scraper.service';
 import { ProExportService } from './services/pro-export.service';
 
 @Module({
-  imports: [IntegrationsModule],
+  imports: [IntegrationsModule, MlModule],
   controllers: [LeadsController],
   providers: [
     LeadsService,

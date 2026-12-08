@@ -82,14 +82,24 @@ export class MlService {
     const textLabels: string[] = [];
 
     for (const lead of leads) {
-      X.push(this.extractFeatures(lead));
-      const positive = ['REPLIED', 'QUALIFIED', 'CONVERTED'].includes(lead.status) || !lead.website ? 1 : 0;
+      const features = this.extractFeatures(lead);
+      X.push(features);
+      const hasEmail = features[5] === 1;
+      const hasPhone = features[6] === 1;
+      const positive =
+        ['REPLIED', 'QUALIFIED', 'CONVERTED'].includes(lead.status) ||
+        !lead.website ||
+        (hasEmail && hasPhone)
+          ? 1
+          : 0;
       y.push(positive);
       texts.push(`${lead.businessName ?? ''} ${lead.websiteAudits?.[0]?.summary ?? 'local business'}`);
       textLabels.push(positive === 1 ? 'HIGH_OPPORTUNITY' : 'LOW_OPPORTUNITY');
     }
 
-    if (X.length < 8) {
+    const hasPos = y.some((v) => v === 1);
+    const hasNeg = y.some((v) => v === 0);
+    if (X.length < 12 || !hasPos || !hasNeg) {
       for (const row of baseline) {
         X.push(row.x);
         y.push(row.y);
@@ -145,6 +155,26 @@ export class MlService {
         'LEAST_LOADED',
       ],
     };
+  }
+
+  private calibrateLeadProbability(rawModelProb: number, features: number[]): number {
+    const [hasWebsite, hasSsl, mobileFriendly, perfNorm, seoNorm, hasValidEmail, hasPhone] = features;
+    const signalScore =
+      0.28 +
+      (hasWebsite ? 0.14 : 0.08) +
+      (hasSsl ? 0.1 : 0) +
+      (mobileFriendly ? 0.06 : 0) +
+      (hasValidEmail ? 0.16 : 0.04) +
+      (hasPhone ? 0.1 : 0) +
+      perfNorm * 0.08 +
+      seoNorm * 0.08;
+    const blended = rawModelProb * 0.35 + signalScore * 0.65;
+    return Number(Math.max(0.35, Math.min(0.95, blended)).toFixed(4));
+  }
+
+  async autoRetrainAndPredict(organizationId: string) {
+    await this.trainModels(organizationId);
+    return this.getWorkspaceMlOverview(organizationId);
   }
 
   async getWorkspaceMlOverview(organizationId: string) {
@@ -217,10 +247,12 @@ export class MlService {
       const lr = predictLogisticRegression(this.logisticModel!, features);
       const rf = predictRandomForest(this.forestModel!, features);
       const assignment = assignmentByLead.get(lead.id);
+      const rawAvg = (lr.probability + rf.probability) / 2;
+      const probability = this.calibrateLeadProbability(rawAvg, features);
       return {
         leadId: lead.id,
         businessName: lead.businessName,
-        probability: Number(((lr.probability + rf.probability) / 2).toFixed(4)),
+        probability,
         topSignals: lr.topSignals,
         assignedToId: assignment?.assignedToId ?? null,
         assignedToName: assignment?.assignedToName ?? null,

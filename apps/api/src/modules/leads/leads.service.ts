@@ -3,11 +3,13 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { EmailAnalyzerService } from './services/email-analyzer.service';
 import { IntegrationsService } from '../integrations/integrations.service';
+import { MlService } from '../ml/ml.service';
 import { ProExportService } from './services/pro-export.service';
 import { LeadStatus, Prisma, UserRole, VerificationStatus } from '@prisma/client';
 import { maskEmailAddress } from '../../common/utils/permissions.util';
@@ -41,6 +43,7 @@ export class LeadsService {
     private readonly emailAnalyzer?: EmailAnalyzerService,
     private readonly integrations?: IntegrationsService,
     private readonly proExportService?: ProExportService,
+    @Optional() private readonly mlService?: MlService,
   ) {}
 
   private async getOrCreateDefaultOrgId(orgId?: string): Promise<string> {
@@ -736,6 +739,8 @@ export class LeadsService {
       entityId: 'bulk',
       metadata: { updatedCount: updated.count, status },
     });
+
+    await this.mlService?.autoRetrainAndPredict(organizationId).catch(() => null);
 
     return { updatedCount: updated.count };
   }
