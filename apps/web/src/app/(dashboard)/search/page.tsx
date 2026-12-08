@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { Compass, Download, Grid3x3, MapPin, Play, Sparkles } from 'lucide-react';
 import { searchRunSchema, type SearchRunRecord } from '@/contracts';
 import { apiRequest } from '@/lib/api-client';
-import { downloadLeadsExport } from '@/lib/export-download';
+import { exportLeadsAction, runLeadDiscoveryAction } from '@/actions/leads.actions';
 import { useCan } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
 import {
@@ -110,27 +110,11 @@ export default function AreaSearchPage() {
       return;
     }
     setDiscovering(true);
-    const res = await apiRequest<{
-      provider?: string;
-      totalFound?: number;
-      totalSaved?: number;
-      leads?: Array<{
-        id: string;
-        businessName: string;
-        businessEmail?: string | null;
-        businessPhone?: string | null;
-        website?: string | null;
-        location?: string | null;
-      }>;
-    }>('/leads/discover', {
-      method: 'POST',
-      body: {
-        prompt: discoverPrompt.trim() || undefined,
-        niche: discoverNiche.trim(),
-        location: discoverLocation.trim(),
-        limit: discoverLimit,
-      },
-      timeoutMs: 30000,
+    const res = await runLeadDiscoveryAction({
+      prompt: discoverPrompt.trim() || undefined,
+      niche: discoverNiche.trim(),
+      location: discoverLocation.trim(),
+      limit: discoverLimit,
     });
     setDiscovering(false);
     if (res.ok && res.data) {
@@ -145,15 +129,14 @@ export default function AreaSearchPage() {
   };
 
   const handleExportFormat = async (format: 'xlsx' | 'csv') => {
-    try {
-      await downloadLeadsExport({
-        format,
-        niche: discoverNiche.trim() || undefined,
-        location: discoverLocation.trim() || undefined,
-      });
+    const res = await exportLeadsAction(format, {
+      niche: discoverNiche.trim() || undefined,
+      location: discoverLocation.trim() || undefined,
+    });
+    if (res.ok) {
       toast.success(`Exported leads as ${format.toUpperCase()}.`);
-    } catch (err: any) {
-      toast.error(err?.message ?? `Failed to export ${format.toUpperCase()}.`);
+    } else {
+      toast.error(res.error ?? `Failed to export ${format.toUpperCase()}.`);
     }
   };
 

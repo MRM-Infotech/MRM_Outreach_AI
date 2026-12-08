@@ -1,7 +1,23 @@
 import { leadsService, type DiscoverLeadsPayload } from '@/services/leads.service';
 import type { ActionResult } from './auth.actions';
 
-export async function runLeadDiscoveryAction(payload: DiscoverLeadsPayload): Promise<ActionResult> {
+export interface DiscoverLeadsResult {
+  provider?: string;
+  totalFound?: number;
+  totalSaved?: number;
+  leads?: Array<{
+    id: string;
+    businessName: string;
+    businessEmail?: string | null;
+    businessPhone?: string | null;
+    website?: string | null;
+    location?: string | null;
+  }>;
+}
+
+export async function runLeadDiscoveryAction(
+  payload: DiscoverLeadsPayload,
+): Promise<ActionResult<DiscoverLeadsResult>> {
   if (!payload.niche.trim() || !payload.location.trim()) {
     return { ok: false, error: 'Niche and Location are required.' };
   }
@@ -9,7 +25,7 @@ export async function runLeadDiscoveryAction(payload: DiscoverLeadsPayload): Pro
   if (!res.ok) {
     return { ok: false, error: res.error ?? 'Lead discovery failed.' };
   }
-  return { ok: true, data: res.data };
+  return { ok: true, data: res.data ?? undefined };
 }
 
 export async function validateSelectedEmailsAction(leadIds: string[]): Promise<ActionResult> {
@@ -20,7 +36,7 @@ export async function validateSelectedEmailsAction(leadIds: string[]): Promise<A
   if (!res.ok) {
     return { ok: false, error: res.error ?? 'Email validation failed.' };
   }
-  return { ok: true, data: res.data };
+  return { ok: true, data: res.data ?? undefined };
 }
 
 export async function exportLeadsAction(

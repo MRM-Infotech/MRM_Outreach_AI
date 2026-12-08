@@ -19,7 +19,8 @@ import {
   type WebsiteClass,
 } from '@/contracts';
 import { apiRequest } from '@/lib/api-client';
-import { downloadLeadsExport } from '@/lib/export-download';
+import { exportLeadsAction, validateSelectedEmailsAction } from '@/actions/leads.actions';
+import { leadsService } from '@/services/leads.service';
 import { maskEmailForViewer, useCan } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -95,20 +96,16 @@ export default function LeadsWorkspace() {
     setErrorMsg(null);
     setForbidden(false);
 
-    const params = new URLSearchParams({
-      page: String(page),
-      limit: String(limit),
+    const res = await leadsService.list({
+      page,
+      limit,
       sortBy,
       sortDir,
-    });
-    if (search.trim()) params.set('search', search.trim());
-    if (emailStatus) params.set('emailStatus', emailStatus);
-    if (websiteClass) params.set('websiteClass', websiteClass);
-    if (statusFilter) params.set('status', statusFilter);
-    if (sourceFilter) params.set('source', sourceFilter);
-
-    const res = await apiRequest(`/leads?${params.toString()}`, {
-      schema: leadsListResponseSchema,
+      search: search.trim() || undefined,
+      emailStatus: emailStatus || undefined,
+      websiteClass: websiteClass || undefined,
+      status: statusFilter || undefined,
+      source: sourceFilter || undefined,
     });
 
     if (res.status === 403) {
@@ -117,10 +114,16 @@ export default function LeadsWorkspace() {
       setErrorMsg(res.error ?? 'Failed to load leads.');
       setRequestId(res.requestId);
     } else if (res.data) {
-      setLeads(res.data.data);
-      setTotal(res.data.meta.total);
-      setTotalPages(res.data.meta.totalPages);
-      setSelectedIds(new Set());
+      const parsed = leadsListResponseSchema.safeParse(res.data);
+      if (parsed.success) {
+        setLeads(parsed.data.data);
+        setTotal(parsed.data.meta.total);
+        setTotalPages(parsed.data.meta.totalPages);
+        setSelectedIds(new Set());
+      } else {
+        setErrorMsg('Unexpected leads response format.');
+        setRequestId(res.requestId);
+      }
     }
     setLoading(false);
   }, [page, limit, sortBy, sortDir, search, emailStatus, websiteClass, statusFilter, sourceFilter]);
@@ -153,10 +156,7 @@ export default function LeadsWorkspace() {
     if (selectedIds.size === 0 || bulkBusy) return;
     setBulkBusy(true);
     try {
-      const res = await apiRequest('/leads/validate-emails', {
-        method: 'POST',
-        body: { leadIds: Array.from(selectedIds) },
-      });
+      const res = await validateSelectedEmailsAction(Array.from(selectedIds));
       if (!res.ok) {
         toast.error(res.error ?? 'Email validation failed.');
         return;
@@ -240,12 +240,12 @@ export default function LeadsWorkspace() {
                 variant="primary"
                 size="sm"
                 onClick={() =>
-                  void downloadLeadsExport({
-                    format: 'xlsx',
+                  void exportLeadsAction('xlsx', {
                     search: search.trim() || undefined,
+                  }).then((r) => {
+                    if (r.ok) toast.success('Exported leads as XLSX.');
+                    else toast.error(r.error ?? 'XLSX export failed.');
                   })
-                    .then(() => toast.success('Exported leads as XLSX.'))
-                    .catch((e) => toast.error(e?.message ?? 'XLSX export failed.'))
                 }
                 className="bg-[#3525CD] hover:bg-[#2B1EB0]"
               >
@@ -257,12 +257,12 @@ export default function LeadsWorkspace() {
                 variant="secondary"
                 size="sm"
                 onClick={() =>
-                  void downloadLeadsExport({
-                    format: 'csv',
+                  void exportLeadsAction('csv', {
                     search: search.trim() || undefined,
+                  }).then((r) => {
+                    if (r.ok) toast.success('Exported leads as CSV.');
+                    else toast.error(r.error ?? 'CSV export failed.');
                   })
-                    .then(() => toast.success('Exported leads as CSV.'))
-                    .catch((e) => toast.error(e?.message ?? 'CSV export failed.'))
                 }
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />

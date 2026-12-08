@@ -13,7 +13,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { leadSchema, type LeadRecord } from '@/contracts';
-import { apiRequest } from '@/lib/api-client';
+import { runLeadAuditAction } from '@/actions/audit.actions';
+import { auditService } from '@/services/audit.service';
 import { useCan } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
 import {
@@ -45,12 +46,15 @@ export function AnalysisHubView() {
   const loadAudits = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const res = await apiRequest('/ai-analysis', {
-      method: 'GET',
-      schema: auditsListSchema,
-    });
-    if (res.ok && res.data) {
-      setLeads(res.data);
+    const res = await auditService.listAudits();
+    if (res.ok && res.data !== undefined) {
+      const parsed = auditsListSchema.safeParse(res.data);
+      if (parsed.success) {
+        setLeads(parsed.data);
+      } else {
+        setError('Unexpected audit response format.');
+        setRequestId(res.requestId);
+      }
     } else {
       setError(res.error);
       setRequestId(res.requestId);
@@ -65,10 +69,7 @@ export function AnalysisHubView() {
   const handleRunFreshAudit = async (leadId: string, name: string) => {
     if (!canRunAudit || runningLeadId) return;
     setRunningLeadId(leadId);
-    const res = await apiRequest(`/ai-analysis/lead/${encodeURIComponent(leadId)}`, {
-      method: 'POST',
-      body: { forceFresh: true },
-    });
+    const res = await runLeadAuditAction(leadId, true);
     setRunningLeadId(null);
 
     if (res.ok) {

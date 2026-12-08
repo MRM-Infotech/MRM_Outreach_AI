@@ -12,8 +12,9 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { leadsListResponseSchema, type LeadRecord } from '@/contracts';
-import { apiRequest } from '@/lib/api-client';
-import { downloadLeadsExport } from '@/lib/export-download';
+import { exportLeadsAction, runLeadDiscoveryAction } from '@/actions/leads.actions';
+import { dashboardService } from '@/services/dashboard.service';
+import { leadsService } from '@/services/leads.service';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/ToastProvider';
 
@@ -134,22 +135,16 @@ export function IntelligenceMlHub() {
   const loadWorkspaceLeads = useCallback(async () => {
     setLoading(true);
     const [res, statsRes, mlRes] = await Promise.all([
-      apiRequest('/leads?limit=50', {
-        method: 'GET',
-        schema: leadsListResponseSchema,
-      }),
-      apiRequest<{
-        totalLeads: number;
-        leadsWithEmail: number;
-        leadsWithPhone: number;
-        leadsWithWebsite: number;
-      }>('/leads/stats', { method: 'GET' }),
-      apiRequest<{ metrics?: any }>('/ml/overview', { method: 'GET' }),
+      leadsService.list({ limit: 50 }),
+      dashboardService.getLeadStats(),
+      dashboardService.getMlOverview(),
     ]);
     if (res.ok && res.data) {
-      setLeads(res.data.data);
-      if (res.data.data.length > 0 && !selectedLeadId) {
-        setSelectedLeadId(res.data.data[0].id);
+      const parsed = leadsListResponseSchema.safeParse(res.data);
+      const list = parsed.success ? parsed.data.data : [];
+      setLeads(list);
+      if (list.length > 0 && !selectedLeadId) {
+        setSelectedLeadId(list[0].id);
       }
     }
     if (statsRes.ok && statsRes.data) {
@@ -252,7 +247,7 @@ export function IntelligenceMlHub() {
 
   const handleRunPredictionJob = async () => {
     setRunningJob(true);
-    const res = await apiRequest('/ml/cluster', { method: 'POST', body: {} });
+    const res = await dashboardService.clusterLeads(4);
     setRunningJob(false);
     if (res.ok) {
       toast.success('ML batch prediction job completed.');
@@ -264,7 +259,7 @@ export function IntelligenceMlHub() {
 
   const handleTrainModels = async () => {
     setTraining(true);
-    const res = await apiRequest('/ml/train', { method: 'POST', body: {} });
+    const res = await dashboardService.trainModels();
     setTraining(false);
     if (res.ok) {
       toast.success('Models retrained and evaluation metrics updated.');
@@ -280,15 +275,11 @@ export function IntelligenceMlHub() {
       return;
     }
     setDiscovering(true);
-    const res = await apiRequest<{ totalFound?: number; totalSaved?: number }>('/leads/discover', {
-      method: 'POST',
-      body: {
-        niche: quickNiche.trim(),
-        location: quickLocation.trim(),
-        prompt: quickPrompt.trim() || undefined,
-        limit: 15,
-      },
-      timeoutMs: 35000,
+    const res = await runLeadDiscoveryAction({
+      niche: quickNiche.trim(),
+      location: quickLocation.trim(),
+      prompt: quickPrompt.trim() || undefined,
+      limit: 15,
     });
     setDiscovering(false);
     if (res.ok && res.data) {
@@ -302,15 +293,14 @@ export function IntelligenceMlHub() {
   };
 
   const handleQuickExport = async (format: 'xlsx' | 'csv') => {
-    try {
-      await downloadLeadsExport({
-        format,
-        niche: quickNiche.trim() || undefined,
-        location: quickLocation.trim() || undefined,
-      });
+    const res = await exportLeadsAction(format, {
+      niche: quickNiche.trim() || undefined,
+      location: quickLocation.trim() || undefined,
+    });
+    if (res.ok) {
       toast.success(`Exported leads as ${format.toUpperCase()}.`);
-    } catch (err: any) {
-      toast.error(err?.message ?? `Failed to export ${format.toUpperCase()}.`);
+    } else {
+      toast.error(res.error ?? `Failed to export ${format.toUpperCase()}.`);
     }
   };
 

@@ -11,7 +11,8 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { campaignsListSchema, type CampaignRecord } from '@/contracts';
-import { apiRequest } from '@/lib/api-client';
+import { toggleCampaignAction } from '@/actions/campaigns.actions';
+import { campaignsService } from '@/services/campaigns.service';
 import { useCan } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -48,12 +49,15 @@ export default function CampaignsWorkspace() {
   const loadCampaigns = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const res = await apiRequest('/campaigns', {
-      method: 'GET',
-      schema: campaignsListSchema,
-    });
-    if (res.ok && res.data) {
-      setCampaigns(res.data);
+    const res = await campaignsService.list();
+    if (res.ok && res.data !== undefined) {
+      const parsed = campaignsListSchema.safeParse(res.data);
+      if (parsed.success) {
+        setCampaigns(parsed.data);
+      } else {
+        setError('Unexpected campaigns response format.');
+        setRequestId(res.requestId);
+      }
     } else {
       setError(res.error);
       setRequestId(res.requestId);
@@ -70,9 +74,9 @@ export default function CampaignsWorkspace() {
     setMutating(true);
     setPauseGapMissing(false);
     const { campaign, action } = confirmTarget;
-    const res = await apiRequest(
-      `/campaigns/${encodeURIComponent(campaign.id)}/${action}`,
-      { method: 'POST' },
+    const res = await toggleCampaignAction(
+      campaign.id,
+      action === 'pause' ? 'pause' : 'start',
     );
     setMutating(false);
     setConfirmTarget(null);
@@ -84,8 +88,6 @@ export default function CampaignsWorkspace() {
           : `Started campaign "${campaign.name}".`,
       );
       await loadCampaigns();
-    } else if (res.status === 404 || res.status === 501) {
-      setPauseGapMissing(true);
     } else {
       toast.error(res.error ?? `Could not ${action} campaign.`);
     }
