@@ -23,9 +23,20 @@ export class CreateCampaignDto {
   @IsOptional()
   dailyLimit?: number = 50;
 
+  @IsString()
+  @IsOptional()
+  sendingAccountId?: string;
+
+  @IsOptional()
+  filters?: {
+    websiteClass?: string;
+    includeRiskyEmails?: boolean;
+    status?: string;
+  };
+
   @IsArray()
-  @IsNotEmpty()
-  leadIds: string[];
+  @IsOptional()
+  leadIds?: string[];
 }
 
 export class UpdateEmailDraftDto {

@@ -3,6 +3,7 @@ import {
   Post,
   Get,
   Body,
+  ForbiddenException,
   HttpCode,
   HttpStatus,
   Request,
@@ -46,6 +47,9 @@ export class AuthController {
     @Body() dto: RegisterDto,
     @Res({ passthrough: true }) res: Response,
   ) {
+    if (process.env.DISABLE_PUBLIC_REGISTER !== 'false') {
+      throw new ForbiddenException('Public registration is disabled for this workspace');
+    }
     const { accessToken, ...safeSession } = await this.authService.register(dto);
     this.setSessionCookies(res, accessToken);
     return safeSession;

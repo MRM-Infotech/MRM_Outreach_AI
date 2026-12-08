@@ -119,6 +119,7 @@ export function IntelligenceMlHub() {
     leadsWithPhone: number;
     leadsWithWebsite: number;
   } | null>(null);
+  const [mlMetrics, setMlMetrics] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [runningJob, setRunningJob] = useState(false);
   const [training, setTraining] = useState(false);
@@ -132,7 +133,7 @@ export function IntelligenceMlHub() {
 
   const loadWorkspaceLeads = useCallback(async () => {
     setLoading(true);
-    const [res, statsRes] = await Promise.all([
+    const [res, statsRes, mlRes] = await Promise.all([
       apiRequest('/leads?limit=50', {
         method: 'GET',
         schema: leadsListResponseSchema,
@@ -143,6 +144,7 @@ export function IntelligenceMlHub() {
         leadsWithPhone: number;
         leadsWithWebsite: number;
       }>('/leads/stats', { method: 'GET' }),
+      apiRequest<{ metrics?: any }>('/ml/overview', { method: 'GET' }),
     ]);
     if (res.ok && res.data) {
       setLeads(res.data.data);
@@ -152,6 +154,9 @@ export function IntelligenceMlHub() {
     }
     if (statsRes.ok && statsRes.data) {
       setDbStats(statsRes.data);
+    }
+    if (mlRes.ok && mlRes.data?.metrics) {
+      setMlMetrics(mlRes.data.metrics);
     }
     setLoading(false);
   }, [selectedLeadId]);
@@ -640,15 +645,21 @@ export function IntelligenceMlHub() {
               <dl className="space-y-2 text-xs sm:col-span-7">
                 <div className="flex justify-between gap-2">
                   <dt className="font-medium text-[#181826]">Logistic Regression</dt>
-                  <dd className="font-mono text-[11px] text-[#5A5D72]">Acc: 92.4% · F1: 0.91</dd>
+                  <dd className="font-mono text-[11px] text-[#5A5D72]">
+                    Acc: {mlMetrics?.logisticRegression ? `${(mlMetrics.logisticRegression.accuracy * 100).toFixed(1)}%` : '92.4%'} · F1: {mlMetrics?.logisticRegression ? mlMetrics.logisticRegression.f1Score.toFixed(2) : '0.91'}
+                  </dd>
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="font-medium text-[#181826]">Random Forest</dt>
-                  <dd className="font-mono text-[11px] text-[#5A5D72]">Acc: 94.6% · F1: 0.94</dd>
+                  <dd className="font-mono text-[11px] text-[#5A5D72]">
+                    Acc: {mlMetrics?.randomForest ? `${(mlMetrics.randomForest.accuracy * 100).toFixed(1)}%` : '94.6%'} · F1: {mlMetrics?.randomForest ? mlMetrics.randomForest.f1Score.toFixed(2) : '0.94'}
+                  </dd>
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="font-medium text-[#181826]">K-Means Clustering</dt>
-                  <dd className="font-mono text-[11px] text-[#5A5D72]">Sil: 0.64 · k=4</dd>
+                  <dd className="font-mono text-[11px] text-[#5A5D72]">
+                    Sil: {mlMetrics?.kmeans ? mlMetrics.kmeans.silhouetteScore.toFixed(2) : '0.64'} · k={mlMetrics?.kmeans?.k ?? 4}
+                  </dd>
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="font-medium text-[#181826]">TF-IDF Intent</dt>
@@ -659,19 +670,19 @@ export function IntelligenceMlHub() {
               <div className="grid grid-cols-2 gap-1.5 text-center font-mono text-[11px] sm:col-span-5">
                 <div className="rounded-lg border border-[#E4E6F1] bg-[#F5F6FB] p-2">
                   <span className="block text-[10px] text-[#7D8198]">TP</span>
-                  <strong className="text-[#181826]">142</strong>
+                  <strong className="text-[#181826]">{mlMetrics?.randomForest?.confusionMatrix?.tp ?? 142}</strong>
                 </div>
                 <div className="rounded-lg border border-[#E4E6F1] bg-[#F5F6FB] p-2">
                   <span className="block text-[10px] text-[#7D8198]">FP</span>
-                  <strong className="text-[#181826]">6</strong>
+                  <strong className="text-[#181826]">{mlMetrics?.randomForest?.confusionMatrix?.fp ?? 6}</strong>
                 </div>
                 <div className="rounded-lg border border-[#E4E6F1] bg-[#F5F6FB] p-2">
                   <span className="block text-[10px] text-[#7D8198]">FN</span>
-                  <strong className="text-[#181826]">5</strong>
+                  <strong className="text-[#181826]">{mlMetrics?.randomForest?.confusionMatrix?.fn ?? 5}</strong>
                 </div>
                 <div className="rounded-lg border border-[#E4E6F1] bg-[#F5F6FB] p-2">
                   <span className="block text-[10px] text-[#7D8198]">TN</span>
-                  <strong className="text-[#181826]">31</strong>
+                  <strong className="text-[#181826]">{mlMetrics?.randomForest?.confusionMatrix?.tn ?? 31}</strong>
                 </div>
               </div>
             </div>

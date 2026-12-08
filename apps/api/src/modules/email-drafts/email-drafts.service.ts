@@ -3,14 +3,12 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { UpdateStudioDraftDto, SendTestEmailDto, RegenerateDraftDto } from './dto/email-draft.dto';
 import { decryptPassword } from '../../common/utils/crypto.util';
 import { renderEmailTemplate } from '../../common/utils/email-renderer.util';
-import { getWorkerHeaders, getWorkerUrl } from '../../common/utils/worker-client.util';
-import axios from 'axios';
+import { generateInlineOutreachEmail } from '../../common/utils/inline-ai.util';
 import * as nodemailer from 'nodemailer';
 
 @Injectable()
 export class EmailDraftsService {
   private readonly logger = new Logger(EmailDraftsService.name);
-  private readonly workerUrl = getWorkerUrl();
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -151,31 +149,17 @@ export class EmailDraftsService {
       throw new BadRequestException('Draft is not linked to a lead');
     }
 
-    const payload = {
-      lead_id: draft.lead.id,
-      business_name: draft.lead.businessName,
-      business_category: draft.lead.businessCategory || undefined,
-      location: draft.lead.location || undefined,
-      problem: draft.lead.problem || undefined,
-      ai_summary: draft.lead.aiSummary || undefined,
-      custom_prompt_guide: dto.customPromptGuide || undefined,
-    };
+    const generated = await generateInlineOutreachEmail({
+      businessName: draft.lead.businessName,
+      businessCategory: draft.lead.businessCategory,
+      location: draft.lead.location,
+      website: draft.lead.website,
+      auditSummary: draft.lead.problem || draft.lead.aiSummary,
+      aiPromptGuide: dto.customPromptGuide,
+    });
 
-    let subject = draft.subject;
-    let body = draft.body;
-
-    try {
-      const res = await axios.post(`${this.workerUrl}/ai/generate-email`, payload, {
-        timeout: 15000,
-        headers: getWorkerHeaders(),
-      });
-      if (res.data) {
-        subject = res.data.subject || subject;
-        body = res.data.body_html || res.data.body_text || body;
-      }
-    } catch (err: any) {
-      this.logger.warn(`AI regenerate failed: ${err.message}. Using template fallback.`);
-    }
+    const subject = generated.subject || draft.subject;
+    const body = generated.body || draft.body;
 
     const existingMeta = (draft.metadata as any) || {};
 

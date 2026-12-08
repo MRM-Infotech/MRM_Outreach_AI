@@ -191,9 +191,9 @@ export class LeadsController {
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
-      fileFilter: (req, file, cb) => {
-        if (!file.originalname.match(/\.(csv)$/i)) {
-          return cb(new BadRequestException('Only .csv files are supported'), false);
+      fileFilter: (_req, file, cb) => {
+        if (!file.originalname.match(/\.(csv|xlsx)$/i)) {
+          return cb(new BadRequestException('Only .csv and .xlsx files are supported'), false);
         }
         cb(null, true);
       },
@@ -204,18 +204,39 @@ export class LeadsController {
     @CurrentOrg() orgId: string,
   ) {
     if (!file || !file.buffer) {
-      throw new BadRequestException('Please upload a valid CSV file');
+      throw new BadRequestException('Please upload a valid CSV or XLSX file');
     }
-    return this.leadsService.previewCsvImport(file.buffer, orgId);
+    return this.leadsService.previewCsvImport(file.buffer, orgId, file.originalname);
   }
 
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post('import/commit')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 5 * 1024 * 1024 },
+      fileFilter: (_req, file, cb) => {
+        if (!file.originalname.match(/\.(csv|xlsx)$/i)) {
+          return cb(new BadRequestException('Only .csv and .xlsx files are supported'), false);
+        }
+        cb(null, true);
+      },
+    }),
+  )
   commitCsvImport(
-    @Body() dto: CommitImportDto,
-    @CurrentOrg() orgId: string,
+    @UploadedFile() file: { buffer: Buffer; originalname: string } | undefined,
+    @Body() dto: any,
+    @CurrentAuth() auth: AuthContext,
   ) {
-    return this.leadsService.commitCsvImport(dto, orgId);
+    if (file && file.buffer) {
+      return this.leadsService.commitUploadedImport(
+        file.buffer,
+        file.originalname,
+        dto?.mapping,
+        auth.organizationId,
+        auth.userId,
+      );
+    }
+    return this.leadsService.commitCsvImport(dto as CommitImportDto, auth.organizationId);
   }
 
   // --- Kanban Stage Transitions & Timeline Activities ---

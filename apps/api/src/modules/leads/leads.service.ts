@@ -10,6 +10,7 @@ import { EmailAnalyzerService } from './services/email-analyzer.service';
 import { LeadStatus, Prisma, UserRole, VerificationStatus } from '@prisma/client';
 import { maskEmailAddress } from '../../common/utils/permissions.util';
 import { generateLeadsXlsxBuffer } from './services/xlsx-export.service';
+import ExcelJS from 'exceljs';
 import { CreateLeadDto } from './dto/create-lead.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 import { QueryLeadsDto } from './dto/query-leads.dto';
@@ -80,6 +81,27 @@ export class LeadsService {
       where.website = null;
     }
 
+    if ((query as any).emailStatus) {
+      where.emailStatus = (query as any).emailStatus;
+    }
+
+    if ((query as any).source) {
+      where.sourceName = (query as any).source;
+    }
+
+    if ((query as any).websiteClass && (query as any).websiteClass !== 'ALL') {
+      const wc = (query as any).websiteClass;
+      if (wc === 'NO_WEBSITE') {
+        where.website = null;
+      } else if (wc === 'BROKEN') {
+        where.websiteAudits = { some: { status: 'FAILED' } };
+      } else if (wc === 'OUTDATED') {
+        where.websiteAudits = { some: { mobileFriendly: false } };
+      } else if (wc === 'FUNCTIONAL') {
+        where.websiteAudits = { some: { mobileFriendly: true, status: 'COMPLETED' } };
+      }
+    }
+
     if (query.search && query.search.trim()) {
       const s = query.search.trim();
       where.OR = [
@@ -91,6 +113,15 @@ export class LeadsService {
       ];
     }
 
+    const sortBy = (query as any).sortBy || 'createdAt';
+    const sortDir = (query as any).sortDir === 'asc' ? 'asc' : 'desc';
+    const orderBy =
+      sortBy === 'businessName'
+        ? { businessName: sortDir as 'asc' | 'desc' }
+        : sortBy === 'city'
+          ? { city: sortDir as 'asc' | 'desc' }
+          : { createdAt: sortDir as 'asc' | 'desc' };
+
     const [total, data] = await this.prisma.withWorkspace(organizationId, (tx) =>
       Promise.all([
         tx.lead.count({ where }),
@@ -98,7 +129,7 @@ export class LeadsService {
           where,
           skip,
           take: limit,
-          orderBy: { createdAt: 'desc' },
+          orderBy,
         }),
       ]),
     );
@@ -266,9 +297,31 @@ export class LeadsService {
 
   // --- CSV Import Engine ---
 
-  async previewCsvImport(fileBuffer: Buffer, orgId?: string) {
+  private async normalizeUploadToCsvBuffer(fileBuffer: Buffer, filename?: string): Promise<Buffer> {
+    if (!filename || !filename.toLowerCase().endsWith('.xlsx')) {
+      return fileBuffer;
+    }
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(fileBuffer as any);
+    const sheet = workbook.worksheets[0];
+    if (!sheet) {
+      throw new BadRequestException('The uploaded XLSX file has no worksheets.');
+    }
+    const lines: string[] = [];
+    sheet.eachRow((row) => {
+      const vals = (row.values as any[]).slice(1).map((v) => {
+        const str = v === null || v === undefined ? '' : String(v);
+        return `"${str.replace(/"/g, '""')}"`;
+      });
+      lines.push(vals.join(','));
+    });
+    return Buffer.from(lines.join('\n'), 'utf8');
+  }
+
+  async previewCsvImport(fileBuffer: Buffer, orgId?: string, filename?: string) {
     const organizationId = await this.getOrCreateDefaultOrgId(orgId);
-    const { rows, headers } = parseAndMapCsv(fileBuffer);
+    const csvBuffer = await this.normalizeUploadToCsvBuffer(fileBuffer, filename);
+    const { rows, headers } = parseAndMapCsv(csvBuffer);
 
     if (rows.length === 0) {
       throw new BadRequestException('The uploaded CSV file is empty or missing valid headers.');
@@ -380,6 +433,50 @@ export class LeadsService {
       invalidCount,
       detectedHeaders: headers,
       rows: previewRows,
+    };
+  }
+
+  async commitUploadedImport(
+    fileBuffer: Buffer,
+    filename: string,
+    _mappingRaw: unknown,
+    orgId: string,
+    userId: string,
+  ) {
+    const preview = await this.previewCsvImport(fileBuffer, orgId, filename);
+    const commitResult = await this.commitCsvImport(
+      {
+        duplicateStrategy: DuplicateStrategy.SKIP,
+        rows: preview.rows as any,
+      },
+      orgId,
+    );
+
+    const log = await this.prisma.withWorkspace(orgId, (tx) =>
+      tx.auditLog.create({
+        data: {
+          organizationId: orgId,
+          userId,
+          action: 'CSV_IMPORT_COMMITTED',
+          entityType: 'LeadImport',
+          entityId: 'import',
+          metadata: {
+            filename,
+            totalRows: preview.rows.length,
+            importedCount: commitResult.importedCount,
+            skippedCount: commitResult.skippedCount,
+            rejectedCount: commitResult.failedRows?.length ?? 0,
+          },
+        },
+      }),
+    );
+
+    return {
+      importId: log.id,
+      imported: commitResult.importedCount,
+      skipped: commitResult.skippedCount,
+      rejected: commitResult.failedRows?.length ?? 0,
+      totalRows: preview.rows.length,
     };
   }
 

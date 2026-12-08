@@ -56,10 +56,10 @@ export default function PublicWelcomePage() {
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <Link
-              href="/register"
+              href="/login"
               className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#3525CD] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#2B1EB0]"
             >
-              Create Workspace
+              Sign In
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
             <Link

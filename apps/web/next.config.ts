@@ -19,7 +19,7 @@ const cspDirectives = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https:",
   "font-src 'self' data: https:",
-  `connect-src 'self' ${apiOrigin} https://challenges.cloudflare.com`,
+  `connect-src 'self' http://localhost:3001 http://127.0.0.1:3001 ${apiOrigin} https://challenges.cloudflare.com`,
   "frame-src 'self' https://challenges.cloudflare.com",
   "object-src 'none'",
   "frame-ancestors 'none'",

@@ -174,7 +174,7 @@ export default function LeadsWorkspace() {
     try {
       const res = await apiRequest('/leads/bulk/status', {
         method: 'POST',
-        body: { ids: Array.from(selectedIds), status: nextStatus },
+        body: { leadIds: Array.from(selectedIds), status: nextStatus },
       });
       if (!res.ok) {
         toast.error(res.error ?? 'Bulk status update failed.');
@@ -193,7 +193,7 @@ export default function LeadsWorkspace() {
     try {
       const res = await apiRequest('/leads/bulk/delete', {
         method: 'POST',
-        body: { ids: Array.from(selectedIds) },
+        body: { leadIds: Array.from(selectedIds) },
       });
       if (!res.ok) {
         toast.error(res.error ?? 'Could not delete leads.');

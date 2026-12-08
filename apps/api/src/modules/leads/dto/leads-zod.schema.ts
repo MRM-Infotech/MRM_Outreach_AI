@@ -8,6 +8,11 @@ export const queryLeadsZodSchema = z.object({
   location: z.string().trim().max(120).optional(),
   hasEmail: z.enum(['true', 'false']).optional(),
   hasWebsite: z.enum(['true', 'false']).optional(),
+  emailStatus: z.string().trim().max(40).optional(),
+  websiteClass: z.string().trim().max(40).optional(),
+  source: z.string().trim().max(80).optional(),
+  sortBy: z.enum(['createdAt', 'businessName', 'city']).optional(),
+  sortDir: z.enum(['asc', 'desc']).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });

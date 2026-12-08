@@ -127,15 +127,6 @@ function LoginFormInner() {
             />
           </FormField>
 
-          <div className="flex justify-end">
-            <Link
-              href="/forgot-password"
-              className="text-xs font-medium text-[#3525CD] hover:underline"
-            >
-              Forgot password?
-            </Link>
-          </div>
-
           <Button
             type="submit"
             variant="primary"
@@ -153,9 +144,9 @@ function LoginFormInner() {
             <ShieldCheck className="h-3.5 w-3.5 text-[#3525CD]" aria-hidden="true" />
             HttpOnly cookie session
           </span>
-          <Link href="/register" className="font-medium text-[#3525CD] hover:underline">
-            Create workspace
-          </Link>
+          <span className="text-[11px] text-[#5A5D72]">
+            Demo admin access only
+          </span>
         </div>
       </div>
     </div>

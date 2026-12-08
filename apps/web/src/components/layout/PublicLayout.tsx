@@ -76,10 +76,10 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
               Sign In
             </Link>
             <Link
-              href="/register"
+              href="/login"
               className="inline-flex min-h-[38px] items-center rounded-lg bg-[#3525CD] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#2B1EB0]"
             >
-              Create Workspace
+              Sign In
             </Link>
           </div>
 
@@ -121,11 +121,11 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
                 Sign In
               </Link>
               <Link
-                href="/register"
+                href="/login"
                 onClick={() => setMenuOpen(false)}
                 className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#3525CD] px-4 py-2 text-sm font-medium text-white"
               >
-                Create Workspace
+                Sign In
               </Link>
             </div>
           </nav>

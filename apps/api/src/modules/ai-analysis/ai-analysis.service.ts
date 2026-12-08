@@ -1,14 +1,11 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { WebsiteAuditService } from '../website-audit/website-audit.service';
-import { getWorkerHeaders, getWorkerUrl } from '../../common/utils/worker-client.util';
-import axios from 'axios';
 import * as crypto from 'crypto';
 
 @Injectable()
 export class AiAnalysisService {
   private readonly logger = new Logger(AiAnalysisService.name);
-  private readonly workerUrl = getWorkerUrl();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -117,41 +114,22 @@ export class AiAnalysisService {
       audit = await this.websiteAuditService.auditLead(lead.id, organizationId);
     }
 
-    // 3. Call Python Worker /jobs/analyze
-    let analysisResult = {
+    const analysisResult = {
       business_summary: `${lead.businessName} provides services in the ${lead.businessCategory || 'local market'}.`,
       identified_problems: [
-        lead.problem || 'Lack of automated client booking and high-converting modern web funnel',
+        lead.problem || audit?.summary || 'Lack of automated client booking and modern conversion web funnel',
       ],
       suggested_services: [
         'High-Converting Website Redesign & Modern UI/UX',
         'Online Booking & Appointment Scheduling Engine',
-        'AI Cold Email Outreach & Lead Capture Automation',
+        'Evidence-Based B2B Outreach Automation',
       ],
-      recommended_approach: 'Complimentary technical consultation focusing on automated booking ROI.',
+      recommended_approach: 'Complimentary technical audit walkthrough focusing on conversion & SEO fixes.',
       confidence_score: 0.9,
-      input_tokens: 160,
-      output_tokens: 95,
-      estimated_cost: 0.00012,
+      input_tokens: 0,
+      output_tokens: 0,
+      estimated_cost: 0,
     };
-
-    try {
-      const resp = await axios.post(
-        `${this.workerUrl}/jobs/analyze`,
-        {
-          lead_id: lead.id,
-          business_name: lead.businessName,
-          business_category: lead.businessCategory || undefined,
-          website_summary: audit?.summary || undefined,
-        },
-        { timeout: 15000, headers: getWorkerHeaders() }
-      );
-      if (resp.data) {
-        analysisResult = resp.data;
-      }
-    } catch (err: any) {
-      this.logger.warn(`Worker analyze failed: ${err.message}. Using built-in intelligence rules.`);
-    }
 
     const inputHash = crypto
       .createHash('sha256')

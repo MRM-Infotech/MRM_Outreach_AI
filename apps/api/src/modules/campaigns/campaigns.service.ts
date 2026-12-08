@@ -17,7 +17,7 @@ import {
   isEmailBlocklisted,
   renderEmailTemplate,
 } from '../../common/utils/email-renderer.util';
-import { getWorkerHeaders, getWorkerUrl } from '../../common/utils/worker-client.util';
+import { generateInlineOutreachEmail } from '../../common/utils/inline-ai.util';
 import { normalizeEmail } from '../leads/utils/csv-parser.util';
 
 @Injectable()
@@ -184,12 +184,28 @@ export class CampaignsService {
     }
 
     const campaignId = await this.prisma.withWorkspace(organizationId, async (tx) => {
+      const leadWhere: any = {
+        organizationId,
+        deletedAt: null,
+      };
+      if (Array.isArray(dto.leadIds) && dto.leadIds.length > 0) {
+        leadWhere.id = { in: dto.leadIds };
+      } else {
+        leadWhere.businessEmail = { not: null };
+        if (dto.filters?.websiteClass && dto.filters.websiteClass !== 'ALL') {
+          leadWhere.websiteAudits = { some: { websiteClass: dto.filters.websiteClass } };
+        }
+        if (dto.filters?.status && dto.filters.status !== 'ALL') {
+          leadWhere.status = dto.filters.status;
+        }
+        if (!dto.filters?.includeRiskyEmails) {
+          leadWhere.emailStatus = { in: ['VALID', 'UNKNOWN'] };
+        }
+      }
+
       const leads = await tx.lead.findMany({
-        where: {
-          id: { in: dto.leadIds },
-          organizationId,
-          deletedAt: null,
-        },
+        where: leadWhere,
+        take: 200,
       });
 
       if (leads.length === 0) {
@@ -266,7 +282,7 @@ export class CampaignsService {
       action: 'CAMPAIGN_CREATED',
       entityType: 'Campaign',
       entityId: campaignId,
-      metadata: { name: dto.name, leadCount: dto.leadIds.length },
+      metadata: { name: dto.name, leadCount: dto.leadIds?.length ?? 0 },
     });
 
     return this.findOne(campaignId, organizationId);
@@ -274,7 +290,6 @@ export class CampaignsService {
 
   async generateDrafts(campaignId: string, orgId?: string) {
     const campaign = await this.findOne(campaignId, orgId);
-    const workerUrl = getWorkerUrl();
 
     const pendingLogs = campaign.emailLogs.filter(
       (log) => log.status === 'PENDING' || log.body.includes('not yet generated'),
@@ -285,49 +300,26 @@ export class CampaignsService {
     for (const log of pendingLogs) {
       if (!log.lead) continue;
 
-      try {
-        const payload = {
-          businessName: log.lead.businessName,
-          businessCategory: log.lead.businessCategory || 'Business',
-          location: log.lead.location || 'your area',
-          website: log.lead.website || undefined,
-          problem: log.lead.problem || undefined,
-          senderName: campaign.smtpAccount?.fromName || 'MRM Team',
-          senderCompany: 'MRM InfoTech',
-          customPromptGuide: campaign.description || undefined,
-        };
+      const generated = await generateInlineOutreachEmail({
+        businessName: log.lead.businessName,
+        businessCategory: log.lead.businessCategory,
+        location: log.lead.location,
+        website: log.lead.website,
+        auditSummary: log.lead.problem || log.lead.aiSummary,
+        aiPromptGuide: campaign.description,
+      });
 
-        const res = await axios.post(`${workerUrl}/ai/generate-email`, payload, {
-          timeout: 10000,
-          headers: getWorkerHeaders(),
-        });
-
-        await this.prisma.withWorkspace(campaign.organizationId, (tx) =>
-          tx.emailLog.updateMany({
-            where: { id: log.id, organizationId: campaign.organizationId },
-            data: {
-              subject: res.data.subject,
-              body: res.data.body,
-              status: 'PENDING',
-            },
-          }),
-        );
-        generatedCount++;
-      } catch {
-        const fallbackSub = `Partnership opportunity with ${log.lead.businessName}`;
-        const fallbackBody = `Hi ${log.lead.businessName} Team,\n\nWe noticed your profile in ${log.lead.location || 'your area'}. We specialize in workflow automation and client acquisition.\n\nWould you be open to a 5-minute call this week?\n\nBest regards,\nMRM Team`;
-        await this.prisma.withWorkspace(campaign.organizationId, (tx) =>
-          tx.emailLog.updateMany({
-            where: { id: log.id, organizationId: campaign.organizationId },
-            data: {
-              subject: fallbackSub,
-              body: fallbackBody,
-              status: 'PENDING',
-            },
-          }),
-        );
-        generatedCount++;
-      }
+      await this.prisma.withWorkspace(campaign.organizationId, (tx) =>
+        tx.emailLog.updateMany({
+          where: { id: log.id, organizationId: campaign.organizationId },
+          data: {
+            subject: generated.subject,
+            body: generated.body,
+            status: 'PENDING',
+          },
+        }),
+      );
+      generatedCount++;
     }
 
     return {

@@ -77,10 +77,10 @@ export default function FeaturesPage() {
 
         <div className="flex flex-wrap gap-3">
           <Link
-            href="/register"
+            href="/login"
             className="inline-flex min-h-[44px] items-center rounded-lg bg-[#3525CD] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#2B1EB0]"
           >
-            Create Workspace
+            Sign In
           </Link>
           <Link
             href="/contact"
