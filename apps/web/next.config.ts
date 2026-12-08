@@ -10,6 +10,17 @@ try {
 
 const isProd = process.env.NODE_ENV === 'production';
 
+const connectOrigins = Array.from(
+  new Set([
+    "'self'",
+    'http://localhost:3001',
+    'http://127.0.0.1:3001',
+    'https://mrm-outreach-ai.vercel.app',
+    apiOrigin,
+    'https://challenges.cloudflare.com',
+  ]),
+).join(' ');
+
 // Restrictive CSP: never allow unsafe-eval in production builds; object-src & frame-ancestors blocked
 const cspDirectives = [
   "default-src 'self'",
@@ -19,7 +30,7 @@ const cspDirectives = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https:",
   "font-src 'self' data: https:",
-  `connect-src 'self' http://localhost:3001 http://127.0.0.1:3001 ${apiOrigin} https://challenges.cloudflare.com`,
+  `connect-src ${connectOrigins}`,
   "frame-src 'self' https://challenges.cloudflare.com",
   "object-src 'none'",
   "frame-ancestors 'none'",

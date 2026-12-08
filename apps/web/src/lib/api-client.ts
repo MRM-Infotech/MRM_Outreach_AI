@@ -43,6 +43,8 @@ export interface ApiRequestOptions<T = unknown> {
   maxGetRetries?: number;
   /** Internal guard so 401 refresh only runs once per call. */
   _skipRefresh?: boolean;
+  /** Internal guard so 403 CSRF re-fetch only retries once per call. */
+  _skipCsrfRetry?: boolean;
 }
 
 const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -249,6 +251,25 @@ async function trySilentRefresh(): Promise<boolean> {
   }
 }
 
+async function fetchCsrfTokenFromServer(): Promise<string | null> {
+  try {
+    const csrfRes = await fetch(`${API_BASE_URL}/auth/csrf`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+    if (csrfRes.ok) {
+      const csrfData = (await csrfRes.json().catch(() => null)) as { csrfToken?: string } | null;
+      if (csrfData?.csrfToken) {
+        cachedCsrfToken = csrfData.csrfToken;
+        return csrfData.csrfToken;
+      }
+    }
+  } catch {
+    // Best-effort CSRF priming
+  }
+  return readCsrfCookie();
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -275,6 +296,7 @@ export async function apiRequest<T = unknown>(
     schema,
     maxGetRetries = 2,
     _skipRefresh = false,
+    _skipCsrfRetry = false,
   } = options;
 
   const url =
@@ -295,23 +317,7 @@ export async function apiRequest<T = unknown>(
       const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
       let csrfToken = isMutation ? cachedCsrfToken ?? readCsrfCookie() : null;
       if (isMutation && !csrfToken && !path.startsWith('/auth/')) {
-        try {
-          const csrfRes = await fetch(`${API_BASE_URL}/auth/csrf`, {
-            method: 'GET',
-            credentials: 'include',
-          });
-          if (csrfRes.ok) {
-            const csrfData = (await csrfRes.json().catch(() => null)) as { csrfToken?: string } | null;
-            if (csrfData?.csrfToken) {
-              cachedCsrfToken = csrfData.csrfToken;
-              csrfToken = csrfData.csrfToken;
-            } else {
-              csrfToken = readCsrfCookie();
-            }
-          }
-        } catch {
-          // Best-effort CSRF priming
-        }
+        csrfToken = await fetchCsrfTokenFromServer();
       }
 
       const reqHeaders: Record<string, string> = {
@@ -376,6 +382,19 @@ export async function apiRequest<T = unknown>(
           if (!isPublicRoute) {
             onUnauthenticatedHandler(currentPath);
           }
+        }
+      }
+
+      // 403 CSRF handling: re-fetch CSRF token into memory and retry once
+      if (
+        res.status === 403 &&
+        isMutation &&
+        !_skipCsrfRetry &&
+        JSON.stringify(payload ?? '').toLowerCase().includes('csrf')
+      ) {
+        const refreshedCsrf = await fetchCsrfTokenFromServer();
+        if (refreshedCsrf) {
+          return apiRequest<T>(path, { ...options, _skipCsrfRetry: true });
         }
       }
 

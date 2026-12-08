@@ -1,6 +1,7 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { LeadStatus } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { IntegrationsService } from '../../integrations/integrations.service';
 import { runPlacesGridDiscovery } from '../../../adapters/placesSearch.adapter';
 import { runRealWebsiteAudit } from '../../website-audit/real-auditor.util';
 import {
@@ -19,7 +20,10 @@ export interface DiscoverLeadsInput {
 
 @Injectable()
 export class LeadDiscoveryService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly integrations?: IntegrationsService,
+  ) {}
 
   async discoverAndSaveLeads(
     organizationId: string,
@@ -34,7 +38,9 @@ export class LeadDiscoveryService {
       throw new BadRequestException('Niche and location are required.');
     }
 
-    const geminiKey = process.env.GEMINI_API_KEY?.trim();
+    const geminiKey =
+      (await this.integrations?.resolveSecret(organizationId, 'GEMINI_API_KEY')) ??
+      process.env.GEMINI_API_KEY?.trim();
     if (geminiKey) {
       return this.discoverWithGeminiGrounding(
         organizationId,
@@ -44,7 +50,13 @@ export class LeadDiscoveryService {
       );
     }
 
-    if (process.env.GOOGLE_PLACES_API_KEY?.trim()) {
+    const placesKey =
+      (await this.integrations?.resolveSecret(organizationId, 'GOOGLE_PLACES_API_KEY')) ??
+      process.env.GOOGLE_PLACES_API_KEY?.trim();
+    if (placesKey) {
+      if (!process.env.GOOGLE_PLACES_API_KEY) {
+        process.env.GOOGLE_PLACES_API_KEY = placesKey;
+      }
       const discovery = await runPlacesGridDiscovery({
         prisma: this.prisma,
         workspaceId: organizationId,

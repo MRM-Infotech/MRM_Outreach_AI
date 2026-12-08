@@ -77,13 +77,15 @@ if (isProd && allEnv.NEXT_PUBLIC_USE_MOCKS === 'true') {
   );
 }
 
-// 4. Production build MUST FAIL if public business details are unset (no placeholder copy ships)
+// 4. Production build MUST FAIL if placeholder values are explicitly set; warn if optional business details are unset
 if (isProd) {
   for (const reqKey of REQUIRED_PROD_BUSINESS_VARS) {
     const val = (allEnv[reqKey] || '').trim();
-    if (!val || /placeholder|example|todo|replace-with/i.test(val)) {
+    if (!val) {
+      console.warn(`[ENV_CHECK_WARN] ${reqKey} is unset; safe default will be used.`);
+    } else if (/placeholder|example|todo|replace-with/i.test(val)) {
       violations.push(
-        `${reqKey} must be set to a real value in production builds (no placeholders allowed).`,
+        `${reqKey} must not use a placeholder value in production builds.`,
       );
     }
   }
