@@ -15,14 +15,10 @@ export class EmailDraftsService {
   constructor(private readonly prisma: PrismaService) {}
 
   private async resolveOrgId(orgId?: string): Promise<string> {
-    if (orgId) return orgId;
-    let org = await this.prisma.organization.findFirst();
-    if (!org) {
-      org = await this.prisma.organization.create({
-        data: { name: 'MRM Default Organization', slug: 'mrm-default-org' },
-      });
+    if (!orgId) {
+      throw new BadRequestException('Organization context is required');
     }
-    return org.id;
+    return orgId;
   }
 
   async findAll(orgId?: string, status?: string, search?: string) {

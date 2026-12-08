@@ -1,10 +1,12 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Post,
   Query,
   Body,
   Res,
+  HttpCode,
   HttpStatus,
 } from '@nestjs/common';
 import type { Response } from 'express';
@@ -56,13 +58,19 @@ export class PublicUnsubscribeController {
 
   @Public()
   @Post('unsubscribe')
+  @HttpCode(HttpStatus.OK)
   async unsubscribePost(
     @Query('token') queryToken?: string,
     @Body('token') bodyToken?: string,
   ) {
-    const result = await this.suppressionsService.handleTokenUnsubscribe(
-      queryToken || bodyToken || '',
-    );
-    return result;
+    const rawToken = (bodyToken ?? queryToken ?? '').trim();
+    if (rawToken.length < 16 || rawToken.length > 256) {
+      throw new BadRequestException('A valid unsubscribe token is required.');
+    }
+    const result = await this.suppressionsService.handleTokenUnsubscribe(rawToken);
+    if (!result.success) {
+      throw new BadRequestException(result.message);
+    }
+    return { unsubscribed: true, email: result.email };
   }
 }

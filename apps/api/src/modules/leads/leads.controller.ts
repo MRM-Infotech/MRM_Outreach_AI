@@ -41,9 +41,9 @@ export class LeadsController {
   @Get()
   findAll(
     @Query(new ZodValidationPipe(queryLeadsZodSchema)) query: QueryLeadsZodDto,
-    @CurrentOrg() orgId: string,
+    @CurrentAuth() auth: AuthContext,
   ) {
-    return this.leadsService.findAll(query, orgId);
+    return this.leadsService.findAll(query, auth.organizationId, auth.role);
   }
 
   // --- Static routes placed ABOVE :id to prevent Express route hijacking ---
@@ -53,6 +53,7 @@ export class LeadsController {
     return this.leadsService.getFilterOptions(orgId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Get('export')
   async exportCsv(
     @Query(new ZodValidationPipe(queryLeadsZodSchema)) query: QueryLeadsZodDto,
@@ -110,9 +111,9 @@ export class LeadsController {
   @Get(':id')
   findOne(
     @Param('id') id: string,
-    @CurrentOrg() orgId: string,
+    @CurrentAuth() auth: AuthContext,
   ) {
-    return this.leadsService.findOne(id, orgId);
+    return this.leadsService.findOne(id, auth.organizationId, auth.role);
   }
 
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)

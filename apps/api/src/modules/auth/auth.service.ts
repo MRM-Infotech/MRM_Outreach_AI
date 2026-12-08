@@ -10,6 +10,10 @@ import * as jwt from 'jsonwebtoken';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RegisterDto, LoginDto } from './dto/auth.dto';
 import { hashPassword, verifyPassword } from '../../common/utils/password.util';
+import {
+  mapUserRoleToWorkspaceRole,
+  WORKSPACE_ROLE_PERMISSIONS,
+} from '../../common/utils/permissions.util';
 
 @Injectable()
 export class AuthService {
@@ -87,9 +91,12 @@ export class AuthService {
     });
 
     const accessToken = this.signAccessToken(user.id, user.email, organization.id);
+    const workspaceRole = mapUserRoleToWorkspaceRole('OWNER');
 
     return {
       accessToken,
+      workspaceRole,
+      permissions: [...WORKSPACE_ROLE_PERMISSIONS[workspaceRole]],
       user: {
         id: user.id,
         name: user.name,
@@ -163,9 +170,13 @@ export class AuthService {
     }
 
     const accessToken = this.signAccessToken(user.id, user.email, organization.id);
+    const activeMembership = user.memberships.find((m) => m.organizationId === organization.id);
+    const workspaceRole = mapUserRoleToWorkspaceRole(activeMembership?.role ?? 'OWNER');
 
     return {
       accessToken,
+      workspaceRole,
+      permissions: [...WORKSPACE_ROLE_PERMISSIONS[workspaceRole]],
       user: {
         id: user.id,
         name: user.name,
@@ -179,7 +190,7 @@ export class AuthService {
     };
   }
 
-  async getProfile(userId: string) {
+  async getProfile(userId: string, organizationId?: string) {
     const user = await this.prisma.withUser(userId, (tx) =>
       tx.user.findUnique({
         where: { id: userId },
@@ -197,11 +208,20 @@ export class AuthService {
       throw new UnauthorizedException('User not found');
     }
 
+    const activeMembership =
+      (organizationId
+        ? user.memberships.find((m) => m.organizationId === organizationId)
+        : undefined) ?? user.memberships[0];
+
+    const workspaceRole = mapUserRoleToWorkspaceRole(activeMembership?.role);
+
     return {
       id: user.id,
       name: user.name,
       email: user.email,
-      organization: user.memberships[0]?.organization || null,
+      workspaceRole,
+      permissions: [...WORKSPACE_ROLE_PERMISSIONS[workspaceRole]],
+      organization: activeMembership?.organization || null,
       memberships: user.memberships.map((m) => ({
         id: m.id,
         role: m.role,

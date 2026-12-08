@@ -13,16 +13,31 @@ import { AuthService } from './auth.service';
 import { RegisterDto, LoginDto } from './dto/auth.dto';
 import { Public } from '../../common/decorators/public.decorator';
 import {
+  ACCESS_COOKIE_NAME,
+  CSRF_COOKIE_NAME,
+  generateCsrfToken,
   getAuthCookieOptions,
   getClearCookieOptions,
+  getCsrfCookieOptions,
 } from '../../common/utils/cookie.util';
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  private setAuthCookie(res: Response, token: string) {
-    res.cookie('access_token', token, getAuthCookieOptions());
+  private setSessionCookies(res: Response, token: string): string {
+    const csrfToken = generateCsrfToken();
+    res.cookie(ACCESS_COOKIE_NAME, token, getAuthCookieOptions());
+    res.cookie(CSRF_COOKIE_NAME, csrfToken, getCsrfCookieOptions());
+    return csrfToken;
+  }
+
+  @Public()
+  @Get('csrf')
+  getCsrfToken(@Res({ passthrough: true }) res: Response) {
+    const csrfToken = generateCsrfToken();
+    res.cookie(CSRF_COOKIE_NAME, csrfToken, getCsrfCookieOptions());
+    return { csrfToken };
   }
 
   @Public()
@@ -31,9 +46,9 @@ export class AuthController {
     @Body() dto: RegisterDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const session = await this.authService.register(dto);
-    this.setAuthCookie(res, session.accessToken);
-    return session;
+    const { accessToken, ...safeSession } = await this.authService.register(dto);
+    this.setSessionCookies(res, accessToken);
+    return safeSession;
   }
 
   @Public()
@@ -43,22 +58,24 @@ export class AuthController {
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const session = await this.authService.login(dto);
-    this.setAuthCookie(res, session.accessToken);
-    return session;
+    const { accessToken, ...safeSession } = await this.authService.login(dto);
+    this.setSessionCookies(res, accessToken);
+    return safeSession;
   }
 
   @Public()
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   logout(@Res({ passthrough: true }) res: Response) {
-    res.clearCookie('access_token', getClearCookieOptions());
+    res.clearCookie(ACCESS_COOKIE_NAME, getClearCookieOptions());
+    res.clearCookie(CSRF_COOKIE_NAME, getCsrfCookieOptions(0));
     return { success: true };
   }
 
   @Get('me')
   async getProfile(@Request() req: any) {
     const userId = req.auth?.userId ?? req.user?.id;
-    return this.authService.getProfile(userId);
+    const organizationId = req.auth?.organizationId ?? req.user?.organizationId;
+    return this.authService.getProfile(userId, organizationId);
   }
 }

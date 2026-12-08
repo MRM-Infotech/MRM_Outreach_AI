@@ -4,7 +4,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 import { applyCoreSecurity } from './common/security/core-security';
-import { assertAllowedOrigin } from './common/utils/cookie.util';
+import { assertAllowedOrigin, verifyCsrfProtection } from './common/utils/cookie.util';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -14,6 +14,7 @@ async function bootstrap() {
   app.setGlobalPrefix('api', { exclude: ['/readyz', '/healthz'] });
   applyCoreSecurity(app);
   app.use(assertAllowedOrigin);
+  app.use(verifyCsrfProtection);
 
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new AllExceptionsFilter());

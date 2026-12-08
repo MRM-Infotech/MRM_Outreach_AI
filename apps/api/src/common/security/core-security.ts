@@ -17,7 +17,7 @@ export function applyCoreSecurity(app: NestExpressApplication): void {
   // Explicit allowlist CORS (never wildcard with credentials)
   const allowedOrigins = (process.env.CORS_ORIGINS ?? 'http://localhost:3000')
     .split(',')
-    .map((o) => o.trim())
+    .map((o) => o.trim().replace(/\/$/, ''))
     .filter((o) => Boolean(o) && o !== '*');
 
   app.enableCors({
@@ -25,14 +25,22 @@ export function applyCoreSecurity(app: NestExpressApplication): void {
       origin: string | undefined,
       callback: (err: Error | null, allow?: boolean) => void,
     ) => {
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ''))) {
         return callback(null, true);
       }
       return callback(new Error('Origin not allowed by CORS'));
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Idempotency-Key'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'Accept',
+      'X-Idempotency-Key',
+      'X-CSRF-Token',
+      'X-Request-Id',
+    ],
+    exposedHeaders: ['X-Request-Id'],
   });
 
   // Request size caps (NestJS initialized with bodyParser: false; accept text/plain for AWS SNS)

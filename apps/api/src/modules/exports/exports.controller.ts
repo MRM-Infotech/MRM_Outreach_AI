@@ -42,7 +42,7 @@ export class ExportsController {
     return this.exportsService.listExports(orgId);
   }
 
-  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER, UserRole.VIEWER)
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post()
   @HttpCode(HttpStatus.ACCEPTED)
   requestExport(
@@ -52,7 +52,7 @@ export class ExportsController {
     return this.exportsService.requestExport(auth.organizationId, auth.userId, dto);
   }
 
-  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER, UserRole.VIEWER)
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Get(':exportId/download')
   async downloadExport(
     @CurrentOrg() orgId: string,

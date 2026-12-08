@@ -7,7 +7,8 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { EmailAnalyzerService } from './services/email-analyzer.service';
-import { LeadStatus, Prisma, VerificationStatus } from '@prisma/client';
+import { LeadStatus, Prisma, UserRole, VerificationStatus } from '@prisma/client';
+import { maskEmailAddress } from '../../common/utils/permissions.util';
 import { CreateLeadDto } from './dto/create-lead.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 import { QueryLeadsDto } from './dto/query-leads.dto';
@@ -42,7 +43,7 @@ export class LeadsService {
     return orgId;
   }
 
-  async findAll(query: QueryLeadsDto, orgId?: string) {
+  async findAll(query: QueryLeadsDto, orgId?: string, role?: UserRole) {
     const organizationId = await this.getOrCreateDefaultOrgId(orgId);
     const page = Math.max(Number(query.page) || 1, 1);
     const limit = Math.min(Math.max(Number(query.limit) || 20, 1), 100);
@@ -101,8 +102,18 @@ export class LeadsService {
       ]),
     );
 
+    const safeData =
+      role === UserRole.VIEWER
+        ? data.map((lead) => ({
+            ...lead,
+            businessEmail: maskEmailAddress(lead.businessEmail),
+            normalizedEmail: maskEmailAddress(lead.normalizedEmail),
+            emailSuggestion: null,
+          }))
+        : data;
+
     return {
-      data,
+      data: safeData,
       meta: {
         total,
         page,
@@ -112,26 +123,37 @@ export class LeadsService {
     };
   }
 
-  async findOne(id: string, orgId?: string) {
+  async findOne(id: string, orgId?: string, role?: UserRole) {
     const organizationId = await this.getOrCreateDefaultOrgId(orgId);
-    const lead = await this.prisma.lead.findFirst({
-      where: {
-        id,
-        organizationId,
-        deletedAt: null,
-      },
-      include: {
-        contacts: true,
-        notes: true,
-        emailLogs: {
-          orderBy: { createdAt: 'desc' },
-          take: 10,
+    const lead = await this.prisma.withWorkspace(organizationId, (tx) =>
+      tx.lead.findFirst({
+        where: {
+          id,
+          organizationId,
+          deletedAt: null,
         },
-      },
-    });
+        include: {
+          contacts: true,
+          notes: true,
+          emailLogs: {
+            orderBy: { createdAt: 'desc' },
+            take: 10,
+          },
+        },
+      }),
+    );
 
     if (!lead) {
       throw new NotFoundException(`Lead with ID "${id}" not found`);
+    }
+
+    if (role === UserRole.VIEWER) {
+      return {
+        ...lead,
+        businessEmail: maskEmailAddress(lead.businessEmail),
+        normalizedEmail: maskEmailAddress(lead.normalizedEmail),
+        emailSuggestion: null,
+      };
     }
 
     return lead;

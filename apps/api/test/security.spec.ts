@@ -378,4 +378,45 @@ describe('MRM Outreach AI — Security Verification Suite', () => {
       }
     });
   });
+
+  describe('5. Phase 1 Hardening — Analytics Isolation, Credential Redaction, Viewer Masking & Unsubscribe', () => {
+    it('scopes UsageService analytics strictly inside withWorkspace(organizationId)', async () => {
+      const { UsageService } = await import('../src/modules/usage/usage.service');
+      const seenWhereClauses: any[] = [];
+      const mockTx: any = {
+        lead: { count: vi.fn(async (arg: any) => { seenWhereClauses.push(arg.where); return 2; }) },
+        emailEvent: { count: vi.fn(async (arg: any) => { seenWhereClauses.push(arg.where); return 1; }) },
+        campaign: { findMany: vi.fn(async (arg: any) => { seenWhereClauses.push(arg.where); return []; }) },
+        websiteAudit: { count: vi.fn(async (arg: any) => { seenWhereClauses.push(arg.where); return 1; }) },
+        aiAnalysis: {
+          count: vi.fn(async (arg: any) => { seenWhereClauses.push(arg.where); return 1; }),
+          findMany: vi.fn(async (arg: any) => { seenWhereClauses.push(arg.where); return []; }),
+        },
+        membership: { count: vi.fn(async (arg: any) => { seenWhereClauses.push(arg.where); return 1; }) },
+      };
+      const mockPrisma: any = {
+        withWorkspace: vi.fn(async (_orgId: string, fn: any) => fn(mockTx)),
+      };
+      const usageService = new UsageService(mockPrisma, { isConfigured: () => false } as any);
+      await usageService.getAnalytics('org-a');
+
+      expect(mockPrisma.withWorkspace).toHaveBeenCalledWith('org-a', expect.any(Function));
+      expect(seenWhereClauses.every((w) => w?.organizationId === 'org-a')).toBe(true);
+    });
+
+    it('masks lead emails server-side for VIEWER role', async () => {
+      const { maskEmailAddress } = await import('../src/common/utils/permissions.util');
+      expect(maskEmailAddress('owner@clinic.com')).toBe('o***@clinic.com');
+      expect(maskEmailAddress(null)).toBeNull();
+    });
+
+    it('rejects empty payload on POST /api/public/unsubscribe with 400 BadRequestException', async () => {
+      const { PublicUnsubscribeController } = await import(
+        '../src/modules/suppressions/public-unsubscribe.controller'
+      );
+      const { BadRequestException } = await import('@nestjs/common');
+      const ctrl = new PublicUnsubscribeController({ handleTokenUnsubscribe: vi.fn() } as any);
+      await expect(ctrl.unsubscribePost(undefined, undefined)).rejects.toThrow(BadRequestException);
+    });
+  });
 });

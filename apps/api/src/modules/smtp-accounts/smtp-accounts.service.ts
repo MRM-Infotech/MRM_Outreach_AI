@@ -105,6 +105,11 @@ export class SmtpAccountsService {
 
       return tx.smtpAccount.delete({
         where: { id },
+        select: {
+          id: true,
+          displayName: true,
+          fromEmail: true,
+        },
       });
     });
 

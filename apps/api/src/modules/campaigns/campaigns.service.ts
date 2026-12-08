@@ -57,7 +57,57 @@ export class CampaignsService {
     );
   }
 
+  private readonly safeSmtpSelect = {
+    id: true,
+    displayName: true,
+    fromName: true,
+    fromEmail: true,
+    replyToEmail: true,
+    host: true,
+    port: true,
+    secure: true,
+    dailyLimit: true,
+    usedToday: true,
+    isActive: true,
+  } as const;
+
+  private readonly safeSendingAccountSelect = {
+    id: true,
+    displayName: true,
+    fromName: true,
+    fromEmail: true,
+    replyToEmail: true,
+    provider: true,
+    dailyLimit: true,
+    usedToday: true,
+    isActive: true,
+  } as const;
+
   async findOne(id: string, orgId?: string) {
+    const organizationId = this.requireOrgId(orgId);
+    const campaign = await this.prisma.withWorkspace(organizationId, (tx) =>
+      tx.campaign.findFirst({
+        where: { id, organizationId },
+        include: {
+          smtpAccount: { select: this.safeSmtpSelect },
+          sendingAccount: { select: this.safeSendingAccountSelect },
+          recipients: true,
+          emailLogs: {
+            include: { lead: true },
+            orderBy: { createdAt: 'asc' },
+          },
+        },
+      }),
+    );
+
+    if (!campaign) {
+      throw new NotFoundException(`Campaign with ID "${id}" not found`);
+    }
+
+    return campaign;
+  }
+
+  private async findOneForDispatch(id: string, orgId?: string) {
     const organizationId = this.requireOrgId(orgId);
     const campaign = await this.prisma.withWorkspace(organizationId, (tx) =>
       tx.campaign.findFirst({
@@ -262,7 +312,7 @@ export class CampaignsService {
   }
 
   async sendCampaign(campaignId: string, orgId?: string, userId?: string) {
-    const campaign = await this.findOne(campaignId, orgId);
+    const campaign = await this.findOneForDispatch(campaignId, orgId);
     const organizationId = campaign.organizationId;
     const useSes = Boolean(campaign.sendingAccount) || (!campaign.smtpAccount && this.sesProvider.isConfigured());
 

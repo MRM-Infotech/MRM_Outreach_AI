@@ -150,6 +150,14 @@ export class WebhooksService {
     const envelope = parsed.data;
     await this.verifySnsSignature(envelope);
 
+    const allowlist = (process.env.SNS_TOPIC_ARN_ALLOWLIST ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (allowlist.length > 0 && !allowlist.includes(envelope.TopicArn)) {
+      throw new UnauthorizedException('Untrusted SNS TopicArn');
+    }
+
     // Handle SNS topic subscription confirmation
     if (envelope.Type === 'SubscriptionConfirmation') {
       if (envelope.SubscribeURL) {

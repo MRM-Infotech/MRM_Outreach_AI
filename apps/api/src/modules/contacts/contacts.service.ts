@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateContactDto, UpdateContactDto } from './dto/contact.dto';
 
@@ -9,14 +9,10 @@ export class ContactsService {
   constructor(private readonly prisma: PrismaService) {}
 
   private async resolveOrgId(orgId?: string): Promise<string> {
-    if (orgId) return orgId;
-    let org = await this.prisma.organization.findFirst();
-    if (!org) {
-      org = await this.prisma.organization.create({
-        data: { name: 'MRM Default Organization', slug: 'mrm-default-org' },
-      });
+    if (!orgId) {
+      throw new BadRequestException('Organization context is required');
     }
-    return org.id;
+    return orgId;
   }
 
   async findByLead(leadId: string, orgId?: string) {

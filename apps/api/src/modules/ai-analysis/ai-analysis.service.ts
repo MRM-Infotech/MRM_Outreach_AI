@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { WebsiteAuditService } from '../website-audit/website-audit.service';
 import { getWorkerHeaders, getWorkerUrl } from '../../common/utils/worker-client.util';
@@ -16,14 +16,10 @@ export class AiAnalysisService {
   ) {}
 
   private async resolveOrgId(orgId?: string): Promise<string> {
-    if (orgId) return orgId;
-    let org = await this.prisma.organization.findFirst();
-    if (!org) {
-      org = await this.prisma.organization.create({
-        data: { name: 'MRM Default Organization', slug: 'mrm-default-org' },
-      });
+    if (!orgId) {
+      throw new BadRequestException('Organization context is required');
     }
-    return org.id;
+    return orgId;
   }
 
   async getOverview(orgId?: string) {

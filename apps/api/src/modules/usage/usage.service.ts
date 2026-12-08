@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { SesProvider } from '../../integrations/email/ses.provider';
 
@@ -77,44 +77,104 @@ export class UsageService {
     private readonly sesProvider: SesProvider,
   ) {}
 
-  async getAnalytics(organizationId?: string): Promise<AnalyticsResponse> {
-    const orgFilter = organizationId ? { organizationId } : {};
+  async getAnalytics(organizationId: string): Promise<AnalyticsResponse> {
+    if (!organizationId) {
+      throw new BadRequestException('Organization context is required');
+    }
 
-    // 1. Leads counts by stage
-    const [
+    const dbMetrics = await this.prisma.withWorkspace(organizationId, async (tx) => {
+      const [
+        totalLeads,
+        contactedLeads,
+        repliedLeads,
+        convertedLeads,
+        emailsSent,
+        emailsDelivered,
+        emailsOpened,
+        emailsClicked,
+        emailsBounced,
+        emailsFailed,
+        campaigns,
+        totalAudits,
+        totalAnalyses,
+        usageRecords,
+      ] = await Promise.all([
+        tx.lead.count({ where: { organizationId, deletedAt: null } }),
+        tx.lead.count({ where: { organizationId, deletedAt: null, status: 'CONTACTED' } }),
+        tx.lead.count({ where: { organizationId, deletedAt: null, status: 'REPLIED' } }),
+        tx.lead.count({
+          where: {
+            organizationId,
+            deletedAt: null,
+            status: { in: ['QUALIFIED', 'CONVERTED'] },
+          },
+        }),
+        tx.emailEvent.count({ where: { organizationId, eventType: 'SENT' } }).catch(() => 0),
+        tx.emailEvent.count({ where: { organizationId, eventType: 'DELIVERED' } }).catch(() => 0),
+        tx.emailEvent.count({ where: { organizationId, eventType: 'OPENED' } }).catch(() => 0),
+        tx.emailEvent.count({ where: { organizationId, eventType: 'CLICKED' } }).catch(() => 0),
+        tx.emailEvent.count({ where: { organizationId, eventType: 'BOUNCED' } }).catch(() => 0),
+        tx.emailEvent.count({ where: { organizationId, eventType: 'COMPLAINT' } }).catch(() => 0),
+        tx.campaign.findMany({
+          where: { organizationId },
+          take: 6,
+          orderBy: { createdAt: 'desc' },
+          include: {
+            emailLogs: {
+              select: {
+                status: true,
+              },
+            },
+          },
+        }),
+        tx.websiteAudit.count({ where: { organizationId } }).catch(() => 0),
+        tx.aiAnalysis.count({ where: { organizationId } }).catch(() => 0),
+        tx.aiAnalysis
+          .findMany({
+            where: { organizationId },
+            select: {
+              inputTokens: true,
+              outputTokens: true,
+              estimatedCost: true,
+            },
+          })
+          .catch(() => []),
+      ]);
+
+      return {
+        totalLeads,
+        contactedLeads,
+        repliedLeads,
+        convertedLeads,
+        emailsSent,
+        emailsDelivered,
+        emailsOpened,
+        emailsClicked,
+        emailsBounced,
+        emailsFailed,
+        campaigns,
+        totalAudits,
+        totalAnalyses,
+        usageRecords,
+      };
+    });
+
+    const {
       totalLeads,
       contactedLeads,
       repliedLeads,
       convertedLeads,
-    ] = await Promise.all([
-      this.prisma.lead.count({ where: { ...orgFilter, deletedAt: null } }),
-      this.prisma.lead.count({ where: { ...orgFilter, deletedAt: null, status: 'CONTACTED' } }),
-      this.prisma.lead.count({ where: { ...orgFilter, deletedAt: null, status: 'REPLIED' } }),
-      this.prisma.lead.count({
-        where: {
-          ...orgFilter,
-          deletedAt: null,
-          status: { in: ['QUALIFIED', 'CONVERTED'] },
-        },
-      }),
-    ]);
-
-    // 2. Email events aggregate via EmailEvent
-    const [
       emailsSent,
       emailsDelivered,
       emailsOpened,
       emailsClicked,
       emailsBounced,
       emailsFailed,
-    ] = await Promise.all([
-      this.prisma.emailEvent.count({ where: { eventType: 'SENT' } }).catch(() => 0),
-      this.prisma.emailEvent.count({ where: { eventType: 'DELIVERED' } }).catch(() => 0),
-      this.prisma.emailEvent.count({ where: { eventType: 'OPENED' } }).catch(() => 0),
-      this.prisma.emailEvent.count({ where: { eventType: 'CLICKED' } }).catch(() => 0),
-      this.prisma.emailEvent.count({ where: { eventType: 'BOUNCED' } }).catch(() => 0),
-      this.prisma.emailEvent.count({ where: { eventType: 'COMPLAINT' } }).catch(() => 0),
-    ]);
+      campaigns,
+      totalAudits,
+      totalAnalyses,
+      usageRecords,
+    } = dbMetrics;
 
     // Baseline metrics calculation
     const effectiveSent = Math.max(emailsSent, 1);
@@ -151,19 +211,7 @@ export class UsageService {
       deliveryBreakdown.push({ name: 'Ready / Queued', value: 1, color: '#64748b' });
     }
 
-    // 5. Campaigns Performance via Campaign and EmailLog aggregations
-    const campaigns = await this.prisma.campaign.findMany({
-      where: orgFilter,
-      take: 6,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        emailLogs: {
-          select: {
-            status: true,
-          },
-        },
-      },
-    });
+    // 5. Campaigns Performance via Campaign and EmailLog aggregations (computed above inside withWorkspace)
 
     const campaignPerformance: CampaignPerf[] = campaigns.map((c) => {
       const logs = c.emailLogs || [];
@@ -183,18 +231,7 @@ export class UsageService {
       };
     });
 
-    // 6. AI Intelligence & Cost Metrics
-    const [totalAudits, totalAnalyses, usageRecords] = await Promise.all([
-      this.prisma.websiteAudit.count().catch(() => 0),
-      this.prisma.aiAnalysis.count().catch(() => 0),
-      this.prisma.aiAnalysis.findMany({
-        select: {
-          inputTokens: true,
-          outputTokens: true,
-          estimatedCost: true,
-        },
-      }).catch(() => []),
-    ]);
+    // 6. AI Intelligence & Cost Metrics (computed above inside withWorkspace)
 
     let promptTokens = 0;
     let completionTokens = 0;

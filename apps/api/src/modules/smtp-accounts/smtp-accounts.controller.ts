@@ -17,6 +17,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 export class SmtpAccountsController {
   constructor(private readonly smtpAccountsService: SmtpAccountsService) {}
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
   @Get()
   findAll(@CurrentOrg() orgId: string) {
     return this.smtpAccountsService.findAll(orgId);
