@@ -1,351 +1,329 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   AlertTriangle,
-  CheckCircle2,
-  Loader2,
-  Mail,
-  PauseCircle,
-  PenTool,
-  PlayCircle,
-  ShieldAlert,
-  ShieldCheck,
+  Megaphone,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
 } from 'lucide-react';
-import { GlassCard } from '@/components/ui/GlassCard';
+import { campaignsListSchema, type CampaignRecord } from '@/contracts';
+import { apiRequest } from '@/lib/api-client';
+import { useCan } from '@/lib/auth-context';
+import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import {
+  EmptyState,
+  ErrorState,
+  LoadingSkeleton,
+  NotAvailableState,
+  StatusChip,
+} from '@/components/ui/StatePanels';
+import { useToast } from '@/components/ui/ToastProvider';
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(
-  /\/$/,
-  '',
-);
-
-interface DraftRecord {
-  id: string;
-  subject: string;
-  bodyText?: string;
-  body?: string;
-  status: 'DRAFT' | 'APPROVED' | 'ARCHIVED' | string;
-  llmProvider?: string | null;
-  llmModel?: string | null;
-  lead?: {
-    businessName?: string | null;
-    email?: string | null;
-    businessEmail?: string | null;
-    emailStatus?: string | null;
-  } | null;
-}
-
-interface CampaignRecord {
-  id: string;
-  name: string;
-  status: 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'COMPLETED' | string;
-  sentCount?: number;
-  hardBounceCount?: number;
-  complaintCount?: number;
-  dailyCap?: number;
+function formatRate(num: number, denom: number): string {
+  if (!denom || denom <= 0) return '0.0%';
+  return `${((num / denom) * 100).toFixed(1)}%`;
 }
 
 export default function CampaignsWorkspace() {
-  const [tab, setTab] = useState<'drafts' | 'campaigns'>('drafts');
-  const [drafts, setDrafts] = useState<DraftRecord[]>([]);
+  const canManage = useCan('campaigns:manage');
+  const toast = useToast();
+
   const [campaigns, setCampaigns] = useState<CampaignRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [requestId, setRequestId] = useState<string | null>(null);
+  const [pauseGapMissing, setPauseGapMissing] = useState(false);
 
-  const loadData = async () => {
+  const [confirmTarget, setConfirmTarget] = useState<{
+    campaign: CampaignRecord;
+    action: 'send' | 'pause';
+  } | null>(null);
+  const [mutating, setMutating] = useState(false);
+
+  const loadCampaigns = useCallback(async () => {
     setLoading(true);
     setError(null);
-    try {
-      const [draftsRes, campaignsRes] = await Promise.allSettled([
-        fetch(`${API_BASE}/drafts`, { credentials: 'include' }),
-        fetch(`${API_BASE}/campaigns`, { credentials: 'include' }),
-      ]);
-
-      if (draftsRes.status === 'fulfilled' && draftsRes.value.ok) {
-        const data = await draftsRes.value.json();
-        setDrafts(Array.isArray(data) ? data : (data?.drafts ?? data?.data ?? []));
-      }
-
-      if (campaignsRes.status === 'fulfilled' && campaignsRes.value.ok) {
-        const data = await campaignsRes.value.json();
-        setCampaigns(Array.isArray(data) ? data : (data?.campaigns ?? data?.data ?? []));
-      }
-    } catch {
-      setError('Could not load drafts and campaigns.');
-    } finally {
-      setLoading(false);
+    const res = await apiRequest('/campaigns', {
+      method: 'GET',
+      schema: campaignsListSchema,
+    });
+    if (res.ok && res.data) {
+      setCampaigns(res.data);
+    } else {
+      setError(res.error);
+      setRequestId(res.requestId);
     }
-  };
-
-  useEffect(() => {
-    loadData();
+    setLoading(false);
   }, []);
 
-  const handleApproveDraft = async (draftId: string) => {
-    setBusyId(draftId);
-    setFeedback(null);
-    setError(null);
-    try {
-      const res = await fetch(`${API_BASE}/drafts/${draftId}/approve`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        const payload = await res.json().catch(() => ({}));
-        throw new Error(payload.error ?? payload.message ?? 'Could not approve draft.');
-      }
-      setDrafts((prev) =>
-        prev.map((d) => (d.id === draftId ? { ...d, status: 'APPROVED' } : d)),
+  useEffect(() => {
+    void loadCampaigns();
+  }, [loadCampaigns]);
+
+  const handleConfirmAction = async () => {
+    if (!confirmTarget || !canManage || mutating) return;
+    setMutating(true);
+    setPauseGapMissing(false);
+    const { campaign, action } = confirmTarget;
+    const res = await apiRequest(
+      `/campaigns/${encodeURIComponent(campaign.id)}/${action}`,
+      { method: 'POST' },
+    );
+    setMutating(false);
+    setConfirmTarget(null);
+
+    if (res.ok) {
+      toast.success(
+        action === 'pause'
+          ? `Paused campaign "${campaign.name}".`
+          : `Started campaign "${campaign.name}".`,
       );
-      setFeedback('Draft approved for campaign scheduling. No email was sent automatically.');
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Approval failed.');
-    } finally {
-      setBusyId(null);
+      await loadCampaigns();
+    } else if (res.status === 404 || res.status === 501) {
+      setPauseGapMissing(true);
+    } else {
+      toast.error(res.error ?? `Could not ${action} campaign.`);
     }
   };
 
-  const handleToggleCampaign = async (campaign: CampaignRecord) => {
-    setBusyId(campaign.id);
-    setFeedback(null);
-    setError(null);
-    const action = campaign.status === 'ACTIVE' ? 'pause' : 'start';
-    try {
-      const res = await fetch(`${API_BASE}/campaigns/${campaign.id}/${action}`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        const payload = await res.json().catch(() => ({}));
-        throw new Error(payload.error ?? payload.message ?? `Could not ${action} campaign.`);
-      }
-      setCampaigns((prev) =>
-        prev.map((c) =>
-          c.id === campaign.id
-            ? { ...c, status: action === 'pause' ? 'PAUSED' : 'ACTIVE' }
-            : c,
-        ),
-      );
-      setFeedback(`Campaign "${campaign.name}" updated.`);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Campaign update failed.');
-    } finally {
-      setBusyId(null);
-    }
-  };
+  const totals = useMemo(() => {
+    const running = campaigns.filter((c) => c.status === 'RUNNING' || c.status === 'ACTIVE').length;
+    const autoPaused = campaigns.filter((c) => Boolean(c.autoPauseReason)).length;
+    const sent = campaigns.reduce((sum, c) => sum + c.sentCount, 0);
+    const delivered = campaigns.reduce((sum, c) => sum + c.deliveredCount, 0);
+    return { total: campaigns.length, running, autoPaused, sent, delivered };
+  }, [campaigns]);
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1">
-          <p className="font-mono text-xs tracking-widest text-[#C6F432] uppercase">
-            Outreach Review Gate
-          </p>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">
-            Human-Reviewed Drafts &amp; Campaigns
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="font-headline text-2xl font-bold tracking-tight text-[#1B1B24]">
+            Outreach Campaigns
           </h1>
-          <p className="max-w-2xl text-sm text-zinc-400">
-            Every AI-generated email starts in Drafts for human approval. Campaigns enforce
-            Amazon SES daily caps, idempotency keys, and bounce auto-pause protection (minimum 50
-            sent sample).
+          <p className="mt-1 text-sm text-[#464555]">
+            Schedule approved outreach sequences with daily send caps, deliverability monitoring, and automatic bounce/complaint pauses.
           </p>
         </div>
 
-        {/* Mode Switcher */}
-        <div className="inline-flex rounded-xl border border-white/10 bg-white/[0.04] p-1">
-          <button
-            type="button"
-            onClick={() => setTab('drafts')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
-              tab === 'drafts' ? 'bg-[#C6F432] text-[#0B0B0C]' : 'text-zinc-300 hover:text-white'
-            }`}
-          >
-            <PenTool className="h-3.5 w-3.5" />
-            Drafts ({drafts.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('campaigns')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
-              tab === 'campaigns'
-                ? 'bg-[#C6F432] text-[#0B0B0C]'
-                : 'text-zinc-300 hover:text-white'
-            }`}
-          >
-            <Mail className="h-3.5 w-3.5" />
-            Campaigns ({campaigns.length})
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={loadCampaigns}>
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Refresh
+          </Button>
+          {canManage && (
+            <Link
+              href="/campaigns/new"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#3525CD] px-4 py-2 text-xs font-medium text-white hover:bg-[#2B1EB0] sm:min-h-[34px]"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              New Campaign
+            </Link>
+          )}
         </div>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="flex items-center gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200"
-        >
-          <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
-          <span>{error}</span>
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border border-[#E3E0F4] bg-white p-4">
+          <p className="text-xs font-medium text-[#464555]">Total Campaigns</p>
+          <p className="mt-1 font-headline text-2xl font-bold text-[#1B1B24]">{totals.total}</p>
         </div>
+        <div className="rounded-xl border border-[#E3E0F4] bg-white p-4">
+          <p className="text-xs font-medium text-[#464555]">Running Now</p>
+          <p className="mt-1 font-headline text-2xl font-bold text-[#14532D]">{totals.running}</p>
+        </div>
+        <div className="rounded-xl border border-[#E3E0F4] bg-white p-4">
+          <p className="text-xs font-medium text-[#464555]">Auto-Paused Alerts</p>
+          <p className="mt-1 font-headline text-2xl font-bold text-[#93000A]">{totals.autoPaused}</p>
+        </div>
+        <div className="rounded-xl border border-[#E3E0F4] bg-white p-4">
+          <p className="text-xs font-medium text-[#464555]">Total Delivered</p>
+          <p className="mt-1 font-headline text-2xl font-bold text-[#3525CD]">
+            {totals.delivered}
+            <span className="ml-1.5 text-xs font-normal text-[#464555]">/ {totals.sent} sent</span>
+          </p>
+        </div>
+      </div>
+
+      {pauseGapMissing && (
+        <NotAvailableState
+          feature="Campaign pause/resume controls"
+          endpoint="POST /api/campaigns/:id/pause & /send"
+          gapId="GAP-F6-01"
+        />
       )}
 
-      {feedback && (
-        <div
-          role="status"
-          className="flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200"
-        >
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-          <span>{feedback}</span>
-        </div>
-      )}
-
+      {/* List */}
       {loading ? (
-        <GlassCard padding="lg" className="flex items-center justify-center gap-2 py-16 text-sm text-zinc-400">
-          <Loader2 className="h-4 w-4 animate-spin text-[#C6F432]" />
-          <span>Loading outreach workspace...</span>
-        </GlassCard>
-      ) : tab === 'drafts' ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {drafts.length === 0 ? (
-            <GlassCard padding="lg" className="lg:col-span-2 text-center text-sm text-zinc-400">
-              No outreach drafts queued for review yet. Run the AI Lead Agent with a draft step to
-              prepare personalized emails.
-            </GlassCard>
-          ) : (
-            drafts.map((draft) => {
-              const approved = draft.status === 'APPROVED';
-              const recipientEmail = draft.lead?.email ?? draft.lead?.businessEmail ?? 'Verified email';
-              const body = draft.bodyText ?? draft.body ?? '';
-              return (
-                <GlassCard key={draft.id} interactive padding="lg" className="flex flex-col justify-between space-y-4">
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-xs font-medium text-zinc-400">
-                          {draft.lead?.businessName || 'Lead Recipient'} ·{' '}
-                          <span className="font-mono">{recipientEmail}</span>
-                        </p>
-                        <h2 className="mt-1 text-base font-semibold text-white">{draft.subject}</h2>
-                      </div>
-                      <span
-                        className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ${
-                          approved
-                            ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
-                            : 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30'
-                        }`}
-                      >
-                        {draft.status}
-                      </span>
-                    </div>
-
-                    <p className="whitespace-pre-wrap rounded-xl border border-white/10 bg-white/[0.03] p-3.5 text-xs leading-relaxed text-zinc-300">
-                      {body}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center justify-between border-t border-white/10 pt-3">
-                    <span className="font-mono text-[11px] text-zinc-500">
-                      {draft.llmProvider || 'gemini'} / {draft.llmModel || 'gemini-2.5-flash'}
-                    </span>
-
-                    {!approved ? (
-                      <button
-                        type="button"
-                        disabled={busyId === draft.id}
-                        onClick={() => handleApproveDraft(draft.id)}
-                        className="btn-lime inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs disabled:opacity-50"
-                      >
-                        {busyId === draft.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <ShieldCheck className="h-3.5 w-3.5" />
-                        )}
-                        Approve Draft
-                      </button>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Ready for Campaign
-                      </span>
-                    )}
-                  </div>
-                </GlassCard>
-              );
-            })
-          )}
-        </div>
+        <LoadingSkeleton rows={4} />
+      ) : error ? (
+        <ErrorState message={error} requestId={requestId} onRetry={loadCampaigns} />
+      ) : campaigns.length === 0 ? (
+        <EmptyState
+          title="No outreach campaigns yet"
+          description="Create a campaign after reviewing and approving AI-written email drafts."
+          action={
+            canManage ? (
+              <Link
+                href="/campaigns/new"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#3525CD] px-4 py-2 text-xs font-medium text-white hover:bg-[#2B1EB0]"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Create First Campaign
+              </Link>
+            ) : undefined
+          }
+        />
       ) : (
         <div className="space-y-4">
-          {campaigns.length === 0 ? (
-            <GlassCard padding="lg" className="text-center text-sm text-zinc-400">
-              No campaigns created yet. Approve drafts first, then launch a throttled Amazon SES
-              campaign.
-            </GlassCard>
-          ) : (
-            campaigns.map((camp) => {
-              const sent = camp.sentCount ?? 0;
-              const bounces = camp.hardBounceCount ?? 0;
-              const bounceRate = sent > 0 ? ((bounces / sent) * 100).toFixed(1) : '0.0';
-              const isActive = camp.status === 'ACTIVE';
-
-              return (
-                <GlassCard key={camp.id} padding="md" className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          {campaigns.map((camp) => {
+            const isRunning = camp.status === 'RUNNING' || camp.status === 'ACTIVE';
+            return (
+              <article
+                key={camp.id}
+                className="rounded-xl border border-[#E3E0F4] bg-white p-5 space-y-4"
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2.5">
-                      <h2 className="text-base font-semibold text-white">{camp.name}</h2>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ${
-                          isActive
-                            ? 'bg-[#C6F432]/15 text-[#C6F432] ring-1 ring-[#C6F432]/30'
-                            : 'bg-white/10 text-zinc-300'
-                        }`}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Megaphone className="h-4 w-4 text-[#3525CD]" aria-hidden="true" />
+                      <Link
+                        href={`/campaigns/${encodeURIComponent(camp.id)}`}
+                        className="font-headline text-base font-semibold text-[#1B1B24] hover:text-[#3525CD] hover:underline"
                       >
-                        {camp.status}
-                      </span>
+                        {camp.name}
+                      </Link>
+                      <StatusChip
+                        tone={
+                          isRunning
+                            ? 'success'
+                            : camp.status === 'PAUSED'
+                              ? 'warning'
+                              : camp.status === 'FAILED'
+                                ? 'danger'
+                                : 'info'
+                        }
+                        label={camp.status}
+                      />
                     </div>
-                    <p className="text-xs text-zinc-400">
-                      Sent: <span className="font-mono text-white">{sent}</span> · Hard Bounces:{' '}
-                      <span className="font-mono text-white">
-                        {bounces} ({bounceRate}%)
-                      </span>{' '}
-                      · Complaints:{' '}
-                      <span className="font-mono text-white">{camp.complaintCount ?? 0}</span>
+                    {camp.description && (
+                      <p className="text-xs text-[#464555]">{camp.description}</p>
+                    )}
+                    <p className="text-xs text-[#464555]">
+                      Sender: <span className="font-mono text-[#1B1B24]">{camp.senderIdentity ?? 'Default SES Identity'}</span> •
+                      Daily Cap: <strong className="font-mono text-[#1B1B24]">{camp.dailyLimit}/day</strong> •
+                      Window: <span className="font-mono">{camp.sendWindow} ({camp.timezone})</span>
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-[11px] text-zinc-300">
-                      <ShieldAlert className="h-3.5 w-3.5 text-[#C6F432]" />
-                      Auto-pause &ge;5% (n&ge;50)
-                    </span>
-                    <button
-                      type="button"
-                      disabled={busyId === camp.id}
-                      onClick={() => handleToggleCampaign(camp)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                        isActive
-                          ? 'border border-white/15 bg-white/5 text-white hover:bg-white/10'
-                          : 'btn-lime'
-                      }`}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/campaigns/${encodeURIComponent(camp.id)}`}
+                      className="inline-flex min-h-[44px] items-center rounded-lg border border-[#E3E0F4] bg-white px-3.5 py-2 text-xs font-medium text-[#1B1B24] hover:bg-[#F5F2FF] sm:min-h-[34px]"
                     >
-                      {busyId === camp.id ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : isActive ? (
-                        <PauseCircle className="h-4 w-4" />
-                      ) : (
-                        <PlayCircle className="h-4 w-4" />
-                      )}
-                      {isActive ? 'Pause' : 'Start'}
-                    </button>
+                      View Details
+                    </Link>
+                    {canManage && (
+                      <Button
+                        variant={isRunning ? 'secondary' : 'primary'}
+                        size="sm"
+                        onClick={() =>
+                          setConfirmTarget({
+                            campaign: camp,
+                            action: isRunning ? 'pause' : 'send',
+                          })
+                        }
+                      >
+                        {isRunning ? (
+                          <>
+                            <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                            Pause
+                          </>
+                        ) : (
+                          <>
+                            <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                            {camp.status === 'PAUSED' ? 'Resume' : 'Start'}
+                          </>
+                        )}
+                      </Button>
+                    )}
                   </div>
-                </GlassCard>
-              );
-            })
-          )}
+                </div>
+
+                {camp.autoPauseReason && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-lg border border-[#BA1A1A]/30 bg-[#FFDAD6] px-3.5 py-2.5 text-xs text-[#93000A]"
+                  >
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <div>
+                      <span className="font-semibold">Auto-paused for deliverability safety: </span>
+                      <span>{camp.autoPauseReason}</span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3 border-t border-[#E3E0F4] pt-3 text-xs sm:grid-cols-5">
+                  <div>
+                    <span className="text-[#464555]">Sent</span>
+                    <p className="font-mono text-sm font-semibold text-[#1B1B24]">{camp.sentCount}</p>
+                  </div>
+                  <div>
+                    <span className="text-[#464555]">Delivered</span>
+                    <p className="font-mono text-sm font-semibold text-[#14532D]">
+                      {camp.deliveredCount} ({formatRate(camp.deliveredCount, camp.sentCount)})
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-[#464555]">Hard Bounces</span>
+                    <p className="font-mono text-sm font-semibold text-[#93000A]">
+                      {camp.hardBounceCount} ({formatRate(camp.hardBounceCount, camp.sentCount)})
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-[#464555]">Complaints</span>
+                    <p className="font-mono text-sm font-semibold text-[#93000A]">
+                      {camp.complaintCount} ({formatRate(camp.complaintCount, camp.sentCount)})
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-[#464555]">Unsubscribes</span>
+                    <p className="font-mono text-sm font-semibold text-[#464555]">
+                      {camp.unsubscribeCount} ({formatRate(camp.unsubscribeCount, camp.sentCount)})
+                    </p>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmTarget)}
+        title={
+          confirmTarget?.action === 'pause'
+            ? `Pause "${confirmTarget.campaign.name}"?`
+            : `Start sending "${confirmTarget?.campaign.name}"?`
+        }
+        description={
+          confirmTarget?.action === 'pause'
+            ? 'Queued messages will stop dispatching immediately until you manually resume the campaign.'
+            : 'Approved drafts matching this campaign will begin sending within the configured daily cap and schedule window.'
+        }
+        confirmLabel={confirmTarget?.action === 'pause' ? 'Pause Campaign' : 'Confirm Start Sending'}
+        variant={confirmTarget?.action === 'pause' ? 'danger' : 'primary'}
+        loading={mutating}
+        onConfirm={handleConfirmAction}
+        onCancel={() => setConfirmTarget(null)}
+      />
     </div>
   );
 }
