@@ -13,6 +13,11 @@ export class MlController {
     return this.mlService.getModelsStatus();
   }
 
+  @Get('overview')
+  getOverview(@CurrentOrg() orgId: string) {
+    return this.mlService.getWorkspaceMlOverview(orgId);
+  }
+
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post('train')
   train(@CurrentOrg() orgId: string) {

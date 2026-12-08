@@ -70,6 +70,24 @@ export class CampaignsController {
     return this.campaignsService.sendCampaign(id, auth.organizationId, auth.userId);
   }
 
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
+  @Post(':id/pause')
+  pauseCampaign(
+    @Param('id') id: string,
+    @CurrentAuth() auth: AuthContext,
+  ) {
+    return this.campaignsService.setCampaignStatus(id, 'PAUSED', auth.organizationId, auth.userId);
+  }
+
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
+  @Post(':id/start')
+  startCampaign(
+    @Param('id') id: string,
+    @CurrentAuth() auth: AuthContext,
+  ) {
+    return this.campaignsService.sendCampaign(id, auth.organizationId, auth.userId);
+  }
+
   @Public()
   @Get('track/open/:trackingId')
   async trackOpen(

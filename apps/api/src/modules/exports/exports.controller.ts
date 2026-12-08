@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
@@ -8,10 +7,8 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
-  Query,
   Res,
 } from '@nestjs/common';
-import * as fs from 'node:fs';
 import type { Response } from 'express';
 import { LeadStatus, UserRole } from '@prisma/client';
 import { z } from 'zod';
@@ -53,21 +50,24 @@ export class ExportsController {
   }
 
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
+  @Get(':exportId')
+  getExportStatus(
+    @CurrentOrg() orgId: string,
+    @Param('exportId', new ParseUUIDPipe()) exportId: string,
+  ) {
+    return this.exportsService.getExportById(orgId, exportId);
+  }
+
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Get(':exportId/download')
   async downloadExport(
     @CurrentOrg() orgId: string,
     @Param('exportId', new ParseUUIDPipe()) exportId: string,
-    @Query('token') token: string | undefined,
     @Res() res: Response,
   ) {
-    if (!token || !token.trim()) {
-      throw new BadRequestException('Invalid download request');
-    }
-
-    const { filePath, filename } = await this.exportsService.resolveDownloadFile(
+    const { buffer, filename } = await this.exportsService.buildAuthenticatedExportBuffer(
       orgId,
       exportId,
-      token.trim(),
     );
 
     res.setHeader(
@@ -75,6 +75,6 @@ export class ExportsController {
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    return fs.createReadStream(filePath).pipe(res);
+    return res.status(HttpStatus.OK).send(buffer);
   }
 }

@@ -81,16 +81,11 @@ function extractLeadField(lead: Lead, fieldName: string | null): string {
   }
 }
 
-export async function generateLeadsXlsx(params: {
-  exportDir: string;
-  exportId: string;
+async function buildLeadsWorkbook(params: {
   leads: Lead[];
   template?: ExportTemplateSpec;
   selectedColumns?: string[];
-}): Promise<{ filePath: string; rowCount: number; unsupportedColumns: string[] }> {
-  const safeExportDir = path.resolve(params.exportDir);
-  await fs.mkdir(safeExportDir, { recursive: true });
-
+}): Promise<{ workbook: ExcelJS.Workbook; rowCount: number; unsupportedColumns: string[] }> {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'MRM Outreach AI';
   workbook.created = new Date();
@@ -177,6 +172,31 @@ export async function generateLeadsXlsx(params: {
     }
   }
 
+  return { workbook, rowCount: params.leads.length, unsupportedColumns };
+}
+
+export async function generateLeadsXlsxBuffer(params: {
+  leads: Lead[];
+  template?: ExportTemplateSpec;
+  selectedColumns?: string[];
+}): Promise<{ buffer: Buffer; rowCount: number; unsupportedColumns: string[] }> {
+  const { workbook, rowCount, unsupportedColumns } = await buildLeadsWorkbook(params);
+  const raw = await workbook.xlsx.writeBuffer();
+  return { buffer: Buffer.from(raw), rowCount, unsupportedColumns };
+}
+
+export async function generateLeadsXlsx(params: {
+  exportDir: string;
+  exportId: string;
+  leads: Lead[];
+  template?: ExportTemplateSpec;
+  selectedColumns?: string[];
+}): Promise<{ filePath: string; rowCount: number; unsupportedColumns: string[] }> {
+  const safeExportDir = path.resolve(params.exportDir);
+  await fs.mkdir(safeExportDir, { recursive: true });
+
+  const { workbook, rowCount, unsupportedColumns } = await buildLeadsWorkbook(params);
+
   const safeId = params.exportId.replace(/[^a-zA-Z0-9_-]/g, '');
   const safeFilename = `export_${safeId}_${crypto.randomBytes(6).toString('hex')}.xlsx`;
   const filePath = path.resolve(safeExportDir, safeFilename);
@@ -186,7 +206,7 @@ export async function generateLeadsXlsx(params: {
 
   await workbook.xlsx.writeFile(filePath);
 
-  return { filePath, rowCount: params.leads.length, unsupportedColumns };
+  return { filePath, rowCount, unsupportedColumns };
 }
 
 @Injectable()

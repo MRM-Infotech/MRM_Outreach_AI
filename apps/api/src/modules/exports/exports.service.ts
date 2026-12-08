@@ -10,7 +10,10 @@ import { ExportStatus, LeadStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { QueueService } from '../../common/queues/queue.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
-import { SUPPORTED_EXPORT_FIELDS } from '../leads/services/xlsx-export.service';
+import {
+  generateLeadsXlsxBuffer,
+  SUPPORTED_EXPORT_FIELDS,
+} from '../leads/services/xlsx-export.service';
 import {
   resolveWorkspaceExportDir,
   STORAGE_EXPORTS_BASE_DIR,
@@ -98,6 +101,50 @@ export class ExportsService {
     );
   }
 
+  async updateTemplate(
+    organizationId: string,
+    templateId: string,
+    dto: Partial<CreateTemplateInput>,
+  ) {
+    return this.prisma.withWorkspace(organizationId, async (tx) => {
+      const existing = await tx.template.findFirst({
+        where: { id: templateId, organizationId },
+      });
+      if (!existing) throw new NotFoundException('Export template not found');
+
+      const nextHeaders = dto.headers ?? existing.headers;
+      const nextMapping =
+        dto.columnMapping ?? (existing.columnMapping as Record<string, string | null>);
+      const unsupportedColumns = nextHeaders.filter((h) => {
+        const target = nextMapping[h];
+        return !target || !SUPPORTED_EXPORT_FIELDS.has(target);
+      });
+
+      const template = await tx.template.update({
+        where: { id: existing.id },
+        data: {
+          name: dto.name ?? existing.name,
+          headers: nextHeaders,
+          columnMapping: nextMapping as Prisma.InputJsonValue,
+          unsupportedColumns,
+        },
+      });
+      return { template };
+    });
+  }
+
+  async deleteTemplate(organizationId: string, templateId: string) {
+    await this.prisma.withWorkspace(organizationId, async (tx) => {
+      const existing = await tx.template.findFirst({
+        where: { id: templateId, organizationId },
+        select: { id: true },
+      });
+      if (!existing) throw new NotFoundException('Export template not found');
+      await tx.template.delete({ where: { id: existing.id } });
+    });
+    return { deleted: true };
+  }
+
   async requestExport(
     organizationId: string,
     userId: string,
@@ -131,10 +178,40 @@ export class ExportsService {
       });
     });
 
-    await this.queueService.enqueueExportJob({
-      organizationId,
-      exportId: job.id,
-    });
+    const isServerlessOrNoWorkers =
+      process.env.VERCEL === '1' || process.env.DISABLE_BULLMQ_WORKERS === 'true';
+
+    let finalJob = job;
+    if (isServerlessOrNoWorkers) {
+      const rowCount = await this.prisma.withWorkspace(organizationId, async (tx) => {
+        const filters = (dto.filters ?? {}) as {
+          validEmailOnly?: boolean;
+          noWebsiteOnly?: boolean;
+          status?: LeadStatus;
+        };
+        const where: Prisma.LeadWhereInput = { organizationId, deletedAt: null };
+        if (filters.validEmailOnly) where.emailStatus = 'VALID';
+        if (filters.noWebsiteOnly) where.website = null;
+        if (filters.status) where.status = filters.status;
+        return tx.lead.count({ where });
+      });
+
+      finalJob = await this.prisma.withWorkspace(organizationId, (tx) =>
+        tx.exportJob.update({
+          where: { id: job.id },
+          data: {
+            status: ExportStatus.COMPLETED,
+            rowCount,
+            completedAt: new Date(),
+          },
+        }),
+      );
+    } else {
+      await this.queueService.enqueueExportJob({
+        organizationId,
+        exportId: job.id,
+      });
+    }
 
     await this.auditLogs.record({
       organizationId,
@@ -146,10 +223,87 @@ export class ExportsService {
     });
 
     return {
-      exportId: job.id,
-      status: job.status,
-      downloadUrl: `/api/exports/${job.id}/download?token=${rawToken}`,
+      exportId: finalJob.id,
+      status: finalJob.status,
+      rowCount: finalJob.rowCount,
+      downloadUrl: `/api/exports/${finalJob.id}/download`,
     };
+  }
+
+  async getExportById(organizationId: string, exportId: string) {
+    const job = await this.prisma.withWorkspace(organizationId, (tx) =>
+      tx.exportJob.findFirst({
+        where: { id: exportId, organizationId },
+        select: {
+          id: true,
+          status: true,
+          rowCount: true,
+          templateId: true,
+          completedAt: true,
+          createdAt: true,
+          errorMessage: true,
+        },
+      }),
+    );
+    if (!job) throw new NotFoundException('Export job not found');
+    return job;
+  }
+
+  async buildAuthenticatedExportBuffer(
+    organizationId: string,
+    exportId: string,
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    const data = await this.prisma.withWorkspace(organizationId, async (tx) => {
+      const job = await tx.exportJob.findFirst({
+        where: { id: exportId, organizationId },
+        include: { template: true },
+      });
+      if (!job) throw new NotFoundException('Export job not found');
+
+      const filters = (job.filters ?? {}) as {
+        validEmailOnly?: boolean;
+        noWebsiteOnly?: boolean;
+        status?: LeadStatus;
+      };
+      const where: Prisma.LeadWhereInput = { organizationId, deletedAt: null };
+      if (filters.validEmailOnly) where.emailStatus = 'VALID';
+      if (filters.noWebsiteOnly) where.website = null;
+      if (filters.status) where.status = filters.status;
+
+      const leads = await tx.lead.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: 2000,
+      });
+
+      const templateSpec = job.template
+        ? {
+            headers: job.template.headers,
+            columnMapping: job.template.columnMapping as Record<string, string | null>,
+          }
+        : undefined;
+
+      const { buffer, rowCount } = await generateLeadsXlsxBuffer({
+        leads,
+        template: templateSpec,
+        selectedColumns: job.selectedColumns.length > 0 ? job.selectedColumns : undefined,
+      });
+
+      if (job.status !== ExportStatus.COMPLETED || job.rowCount !== rowCount) {
+        await tx.exportJob.update({
+          where: { id: job.id },
+          data: {
+            status: ExportStatus.COMPLETED,
+            rowCount,
+            completedAt: job.completedAt ?? new Date(),
+          },
+        });
+      }
+
+      return { buffer, filename: `leads_${job.id}.xlsx` };
+    });
+
+    return data;
   }
 
   async listExports(organizationId: string) {

@@ -104,7 +104,53 @@ export class CampaignsService {
       throw new NotFoundException(`Campaign with ID "${id}" not found`);
     }
 
-    return campaign;
+    const logs = campaign.emailLogs ?? [];
+    const sentCount = logs.filter((l) => ['SENT', 'DELIVERED', 'OPENED', 'CLICKED', 'REPLIED'].includes(String(l.status))).length;
+    const deliveredCount = logs.filter((l) => ['DELIVERED', 'OPENED', 'CLICKED', 'REPLIED'].includes(String(l.status))).length;
+    const hardBounceCount = logs.filter((l) => String(l.status) === 'BOUNCED').length;
+    const complaintCount = logs.filter((l) => String(l.status) === 'COMPLAINED').length;
+    const unsubscribeCount = logs.filter((l) => String(l.status) === 'UNSUBSCRIBED').length;
+    const events = logs.map((l) => ({
+      id: l.id,
+      email: l.lead?.businessEmail ?? '',
+      status: l.status,
+      timestamp: (l.sentAt ?? l.updatedAt ?? l.createdAt ?? new Date()).toISOString(),
+    }));
+
+    return {
+      ...campaign,
+      sentCount,
+      deliveredCount,
+      hardBounceCount,
+      complaintCount,
+      unsubscribeCount,
+      events,
+    };
+  }
+
+  async setCampaignStatus(id: string, status: 'PAUSED' | 'RUNNING', orgId?: string, userId?: string) {
+    const organizationId = this.requireOrgId(orgId);
+    const updated = await this.prisma.withWorkspace(organizationId, async (tx) => {
+      const existing = await tx.campaign.findFirst({
+        where: { id, organizationId },
+        select: { id: true },
+      });
+      if (!existing) throw new NotFoundException(`Campaign with ID "${id}" not found`);
+      return tx.campaign.update({
+        where: { id: existing.id },
+        data: { status },
+      });
+    });
+
+    await this.auditLogs.record({
+      organizationId,
+      userId,
+      action: `CAMPAIGN_${status}`,
+      entityType: 'Campaign',
+      entityId: id,
+    });
+
+    return updated;
   }
 
   private async findOneForDispatch(id: string, orgId?: string) {

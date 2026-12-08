@@ -1,9 +1,13 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
   Post,
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
@@ -37,5 +41,24 @@ export class TemplatesController {
     @Body(new ZodValidationPipe(templateSchema)) dto: z.infer<typeof templateSchema>,
   ) {
     return this.exportsService.createTemplate(auth.organizationId, auth.userId, dto);
+  }
+
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
+  @Patch(':id')
+  updateTemplate(
+    @CurrentOrg() orgId: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodValidationPipe(templateSchema.partial())) dto: Partial<z.infer<typeof templateSchema>>,
+  ) {
+    return this.exportsService.updateTemplate(orgId, id, dto);
+  }
+
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
+  @Delete(':id')
+  deleteTemplate(
+    @CurrentOrg() orgId: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return this.exportsService.deleteTemplate(orgId, id);
   }
 }

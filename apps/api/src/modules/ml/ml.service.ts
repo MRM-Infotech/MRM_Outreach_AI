@@ -143,6 +143,40 @@ export class MlService {
     };
   }
 
+  async getWorkspaceMlOverview(organizationId: string) {
+    if (!this.logisticModel || !this.forestModel) {
+      await this.trainModels(organizationId);
+    }
+
+    const leads = await this.prisma.withWorkspace(organizationId, (tx) =>
+      tx.lead.findMany({
+        where: { organizationId, deletedAt: null },
+        include: { websiteAudits: { orderBy: { createdAt: 'desc' }, take: 1 } },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+    );
+
+    const predictions = leads.map((lead) => {
+      const features = this.extractFeatures(lead);
+      const lr = predictLogisticRegression(this.logisticModel!, features);
+      const rf = predictRandomForest(this.forestModel!, features);
+      return {
+        leadId: lead.id,
+        businessName: lead.businessName,
+        probability: Number(((lr.probability + rf.probability) / 2).toFixed(4)),
+        topSignals: lr.topSignals,
+      };
+    });
+
+    return {
+      trainedAt: this.lastTrainedAt,
+      metrics: this.lastMetrics,
+      totalLeads: leads.length,
+      predictions,
+    };
+  }
+
   async predictLead(organizationId: string, leadId: string) {
     const lead = await this.prisma.withWorkspace(organizationId, (tx) =>
       tx.lead.findFirst({

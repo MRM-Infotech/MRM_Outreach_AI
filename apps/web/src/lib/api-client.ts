@@ -293,7 +293,26 @@ export async function apiRequest<T = unknown>(
 
     try {
       const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
-      const csrfToken = isMutation ? cachedCsrfToken ?? readCsrfCookie() : null;
+      let csrfToken = isMutation ? cachedCsrfToken ?? readCsrfCookie() : null;
+      if (isMutation && !csrfToken && !path.startsWith('/auth/')) {
+        try {
+          const csrfRes = await fetch(`${API_BASE_URL}/auth/csrf`, {
+            method: 'GET',
+            credentials: 'include',
+          });
+          if (csrfRes.ok) {
+            const csrfData = (await csrfRes.json().catch(() => null)) as { csrfToken?: string } | null;
+            if (csrfData?.csrfToken) {
+              cachedCsrfToken = csrfData.csrfToken;
+              csrfToken = csrfData.csrfToken;
+            } else {
+              csrfToken = readCsrfCookie();
+            }
+          }
+        } catch {
+          // Best-effort CSRF priming
+        }
+      }
 
       const reqHeaders: Record<string, string> = {
         Accept: 'application/json',
