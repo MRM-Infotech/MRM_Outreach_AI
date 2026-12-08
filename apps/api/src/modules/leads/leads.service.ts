@@ -759,6 +759,53 @@ export class LeadsService {
     return `\uFEFF${csvContent}`; // UTF-8 BOM for Excel
   }
 
+  async getStats(orgId?: string, role?: UserRole) {
+    const organizationId = await this.getOrCreateDefaultOrgId(orgId);
+    const data = await this.prisma.withWorkspace(organizationId, async (tx) => {
+      const baseWhere: Prisma.LeadWhereInput = { organizationId, deletedAt: null };
+      const [
+        totalLeads,
+        leadsWithEmail,
+        leadsWithPhone,
+        leadsWithWebsite,
+        recentLeads,
+      ] = await Promise.all([
+        tx.lead.count({ where: baseWhere }),
+        tx.lead.count({ where: { ...baseWhere, businessEmail: { not: null } } }),
+        tx.lead.count({ where: { ...baseWhere, businessPhone: { not: null } } }),
+        tx.lead.count({ where: { ...baseWhere, website: { not: null } } }),
+        tx.lead.findMany({
+          where: baseWhere,
+          orderBy: { createdAt: 'desc' },
+          take: 8,
+        }),
+      ]);
+
+      return {
+        totalLeads,
+        leadsWithEmail,
+        leadsWithPhone,
+        leadsWithWebsite,
+        recentLeads,
+      };
+    });
+
+    const safeRecent =
+      role === UserRole.VIEWER
+        ? data.recentLeads.map((lead) => ({
+            ...lead,
+            businessEmail: maskEmailAddress(lead.businessEmail),
+            normalizedEmail: maskEmailAddress(lead.normalizedEmail),
+            emailSuggestion: null,
+          }))
+        : data.recentLeads;
+
+    return {
+      ...data,
+      recentLeads: safeRecent,
+    };
+  }
+
   async exportXlsx(
     query: QueryLeadsDto,
     leadIds?: string[],

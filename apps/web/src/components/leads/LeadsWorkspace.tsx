@@ -19,6 +19,7 @@ import {
   type WebsiteClass,
 } from '@/contracts';
 import { apiRequest } from '@/lib/api-client';
+import { downloadLeadsExport } from '@/lib/export-download';
 import { maskEmailForViewer, useCan } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -233,13 +234,41 @@ export default function LeadsWorkspace() {
             Refresh
           </Button>
           {canExport && (
-            <Link
-              href="/exports"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#3525CD] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2B1EB0] sm:min-h-[34px]"
-            >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              Export Excel
-            </Link>
+            <>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() =>
+                  void downloadLeadsExport({
+                    format: 'xlsx',
+                    search: search.trim() || undefined,
+                  })
+                    .then(() => toast.success('Exported leads as XLSX.'))
+                    .catch((e) => toast.error(e?.message ?? 'XLSX export failed.'))
+                }
+                className="bg-[#3525CD] hover:bg-[#2B1EB0]"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Export Excel (.xlsx)
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  void downloadLeadsExport({
+                    format: 'csv',
+                    search: search.trim() || undefined,
+                  })
+                    .then(() => toast.success('Exported leads as CSV.'))
+                    .catch((e) => toast.error(e?.message ?? 'CSV export failed.'))
+                }
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Export CSV
+              </Button>
+            </>
           )}
         </div>
       </div>

@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { z } from 'zod';
 import { Compass, Download, Grid3x3, MapPin, Play, Sparkles } from 'lucide-react';
 import { searchRunSchema, type SearchRunRecord } from '@/contracts';
-import { apiRequest, downloadAuthenticatedBlob } from '@/lib/api-client';
+import { apiRequest } from '@/lib/api-client';
+import { downloadLeadsExport } from '@/lib/export-download';
 import { useCan } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
 import {
@@ -144,17 +145,15 @@ export default function AreaSearchPage() {
   };
 
   const handleExportFormat = async (format: 'xlsx' | 'csv') => {
-    const params = new URLSearchParams({ format });
-    if (discoverNiche.trim()) params.set('niche', discoverNiche.trim());
-    if (discoverLocation.trim()) params.set('location', discoverLocation.trim());
-    const result = await downloadAuthenticatedBlob(
-      `/leads/export?${params.toString()}`,
-      `mrm-outreach-leads.${format}`,
-    );
-    if (result.ok) {
+    try {
+      await downloadLeadsExport({
+        format,
+        niche: discoverNiche.trim() || undefined,
+        location: discoverLocation.trim() || undefined,
+      });
       toast.success(`Exported leads as ${format.toUpperCase()}.`);
-    } else {
-      toast.error(result.error ?? `Failed to export ${format.toUpperCase()}.`);
+    } catch (err: any) {
+      toast.error(err?.message ?? `Failed to export ${format.toUpperCase()}.`);
     }
   };
 

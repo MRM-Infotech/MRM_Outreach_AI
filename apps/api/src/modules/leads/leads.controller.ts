@@ -57,6 +57,11 @@ export class LeadsController {
     return this.leadsService.getFilterOptions(orgId);
   }
 
+  @Get('stats')
+  getStats(@CurrentAuth() auth: AuthContext) {
+    return this.leadsService.getStats(auth.organizationId, auth.role);
+  }
+
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post('discover')
   discoverLeads(

@@ -28,7 +28,7 @@ export class LeadDiscoveryService {
   ) {
     const niche = (dto.niche ?? '').trim();
     const location = (dto.location ?? '').trim();
-    const limit = Math.min(Math.max(Number(dto.limit) || 15, 1), 30);
+    const limit = Math.min(Math.max(Number(dto.limit) || 15, 1), 25);
 
     if (!niche || !location) {
       throw new BadRequestException('Niche and location are required.');
@@ -192,6 +192,7 @@ Use Google Search to verify real businesses. Return ONLY a valid JSON array (no 
       provider: 'gemini_google_search',
       totalFound: parsedLeads.length,
       totalSaved: savedLeads.length,
+      duplicatesSkipped: Math.max(0, parsedLeads.length - savedLeads.length),
       leads: savedLeads,
     };
   }

@@ -9,9 +9,11 @@ import {
   FlaskConical,
   Play,
   RefreshCw,
+  Sparkles,
 } from 'lucide-react';
 import { leadsListResponseSchema, type LeadRecord } from '@/contracts';
 import { apiRequest } from '@/lib/api-client';
+import { downloadLeadsExport } from '@/lib/export-download';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/ToastProvider';
 
@@ -111,24 +113,45 @@ export function IntelligenceMlHub() {
   const toast = useToast();
 
   const [leads, setLeads] = useState<LeadRecord[]>([]);
+  const [dbStats, setDbStats] = useState<{
+    totalLeads: number;
+    leadsWithEmail: number;
+    leadsWithPhone: number;
+    leadsWithWebsite: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [runningJob, setRunningJob] = useState(false);
   const [training, setTraining] = useState(false);
+  const [quickNiche, setQuickNiche] = useState('');
+  const [quickLocation, setQuickLocation] = useState('');
+  const [quickPrompt, setQuickPrompt] = useState('');
+  const [discovering, setDiscovering] = useState(false);
 
   const [selectedAlgo, setSelectedAlgo] = useState<SandboxAlgoId>('random_forest');
   const [selectedLeadId, setSelectedLeadId] = useState<string>('');
 
   const loadWorkspaceLeads = useCallback(async () => {
     setLoading(true);
-    const res = await apiRequest('/leads?limit=50', {
-      method: 'GET',
-      schema: leadsListResponseSchema,
-    });
+    const [res, statsRes] = await Promise.all([
+      apiRequest('/leads?limit=50', {
+        method: 'GET',
+        schema: leadsListResponseSchema,
+      }),
+      apiRequest<{
+        totalLeads: number;
+        leadsWithEmail: number;
+        leadsWithPhone: number;
+        leadsWithWebsite: number;
+      }>('/leads/stats', { method: 'GET' }),
+    ]);
     if (res.ok && res.data) {
       setLeads(res.data.data);
       if (res.data.data.length > 0 && !selectedLeadId) {
         setSelectedLeadId(res.data.data[0].id);
       }
+    }
+    if (statsRes.ok && statsRes.data) {
+      setDbStats(statsRes.data);
     }
     setLoading(false);
   }, [selectedLeadId]);
@@ -245,6 +268,47 @@ export function IntelligenceMlHub() {
     }
   };
 
+  const handleQuickDiscover = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickNiche.trim() || !quickLocation.trim()) {
+      toast.error('Please enter both Niche and Location.');
+      return;
+    }
+    setDiscovering(true);
+    const res = await apiRequest<{ totalFound?: number; totalSaved?: number }>('/leads/discover', {
+      method: 'POST',
+      body: {
+        niche: quickNiche.trim(),
+        location: quickLocation.trim(),
+        prompt: quickPrompt.trim() || undefined,
+        limit: 15,
+      },
+      timeoutMs: 35000,
+    });
+    setDiscovering(false);
+    if (res.ok && res.data) {
+      toast.success(
+        `Discovered ${res.data.totalFound ?? 0} leads (${res.data.totalSaved ?? 0} new saved).`,
+      );
+      await loadWorkspaceLeads();
+    } else {
+      toast.error(res.error ?? 'Lead discovery failed.');
+    }
+  };
+
+  const handleQuickExport = async (format: 'xlsx' | 'csv') => {
+    try {
+      await downloadLeadsExport({
+        format,
+        niche: quickNiche.trim() || undefined,
+        location: quickLocation.trim() || undefined,
+      });
+      toast.success(`Exported leads as ${format.toUpperCase()}.`);
+    } catch (err: any) {
+      toast.error(err?.message ?? `Failed to export ${format.toUpperCase()}.`);
+    }
+  };
+
   return (
     <div className="mx-auto w-full max-w-[1440px] space-y-6 p-4 sm:p-6">
       <section className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
@@ -287,14 +351,89 @@ export function IntelligenceMlHub() {
             <FlaskConical className="h-3.5 w-3.5 text-[#3525CD]" aria-hidden="true" />
             Algorithm Playground (Sandbox)
           </a>
-          <Link
-            href="/exports"
+          <button
+            type="button"
+            onClick={() => void handleQuickExport('xlsx')}
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#E4E6F1] bg-white px-3 py-1.5 text-xs font-medium text-[#181826] transition hover:bg-[#F5F6FB]"
+          >
+            <Download className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+            Export Excel (.xlsx)
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleQuickExport('csv')}
             className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#E4E6F1] bg-white px-3 py-1.5 text-xs font-medium text-[#181826] transition hover:bg-[#F5F6FB]"
           >
             <Download className="h-3.5 w-3.5 text-[#5A5D72]" aria-hidden="true" />
-            Export Insights (Excel)
-          </Link>
+            Export CSV
+          </button>
         </div>
+      </section>
+
+      {/* Quick-Launch AI Lead Finder Bar */}
+      <section className="rounded-2xl border border-[#E4E6F1] bg-white p-4 shadow-2xs">
+        <form onSubmit={handleQuickDiscover} className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
+          <div className="md:col-span-3">
+            <label htmlFor="dash-niche" className="mb-1 block text-xs font-semibold text-[#5A5D72]">
+              Niche / Industry *
+            </label>
+            <input
+              id="dash-niche"
+              type="text"
+              value={quickNiche}
+              onChange={(e) => setQuickNiche(e.target.value)}
+              placeholder="e.g. Restaurants, Dental Clinic"
+              className="w-full rounded-xl border border-[#E4E6F1] bg-[#FAFBFD] px-3 py-2 text-xs text-[#181826] focus:border-[#3525CD] focus:bg-white focus:outline-none"
+            />
+          </div>
+          <div className="md:col-span-3">
+            <label htmlFor="dash-location" className="mb-1 block text-xs font-semibold text-[#5A5D72]">
+              Location *
+            </label>
+            <input
+              id="dash-location"
+              type="text"
+              value={quickLocation}
+              onChange={(e) => setQuickLocation(e.target.value)}
+              placeholder="e.g. New York, USA / Sylhet"
+              className="w-full rounded-xl border border-[#E4E6F1] bg-[#FAFBFD] px-3 py-2 text-xs text-[#181826] focus:border-[#3525CD] focus:bg-white focus:outline-none"
+            />
+          </div>
+          <div className="md:col-span-4">
+            <label htmlFor="dash-prompt" className="mb-1 block text-xs font-semibold text-[#5A5D72]">
+              Custom Prompt (Optional)
+            </label>
+            <input
+              id="dash-prompt"
+              type="text"
+              value={quickPrompt}
+              onChange={(e) => setQuickPrompt(e.target.value)}
+              placeholder="e.g. Businesses with public email & phone"
+              className="w-full rounded-xl border border-[#E4E6F1] bg-[#FAFBFD] px-3 py-2 text-xs text-[#181826] focus:border-[#3525CD] focus:bg-white focus:outline-none"
+            />
+          </div>
+          <div className="md:col-span-2">
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              loading={discovering}
+              loadingText="Searching..."
+              className="w-full bg-[#3B2FD9] hover:bg-[#2F24B8]"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              Find New Leads
+            </Button>
+          </div>
+        </form>
+        {dbStats && (
+          <div className="mt-3 flex flex-wrap gap-4 border-t border-[#ECEEF7] pt-3 text-xs text-[#5A5D72]">
+            <span>Total DB Leads: <strong className="text-[#181826]">{dbStats.totalLeads}</strong></span>
+            <span>With Email: <strong className="text-[#181826]">{dbStats.leadsWithEmail}</strong></span>
+            <span>With Phone: <strong className="text-[#181826]">{dbStats.leadsWithPhone}</strong></span>
+            <span>With Website: <strong className="text-[#181826]">{dbStats.leadsWithWebsite}</strong></span>
+          </div>
+        )}
       </section>
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
