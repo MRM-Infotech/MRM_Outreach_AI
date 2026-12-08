@@ -75,10 +75,11 @@ function scoreLeadFromOverview(
     Math.round(seoScore * 0.22) +
     (hasSsl ? 8 : -6) +
     (hasMobile ? 6 : -4);
-  const probabilityPct =
-    typeof mlPrediction?.probability === 'number'
+  const rawProbability =
+    typeof mlPrediction?.probability === 'number' && Number.isFinite(mlPrediction.probability)
       ? Math.round(mlPrediction.probability * 100)
       : Math.max(18, Math.min(96, fallbackRaw));
+  const probabilityPct = Number.isFinite(rawProbability) ? rawProbability : 65;
 
   const tier: LeadPredictionRow['tier'] =
     probabilityPct >= 88
@@ -399,7 +400,7 @@ export function IntelligenceMlHub() {
     setDiscovering(false);
     if (res.ok && res.data) {
       toast.success(
-        `Discovered ${res.data.totalFound ?? 0} leads (${res.data.totalSaved ?? 0} new saved).`,
+        `Discovered ${res.data.totalFound ?? 0} leads (${res.data.totalSaved ?? 0} saved via ${res.data.provider ?? 'discovery'}).`,
       );
       await loadWorkspaceLeads();
     } else {
