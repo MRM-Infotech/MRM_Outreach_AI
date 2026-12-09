@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, OnModuleInit, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { WebsiteAuditService } from '../website-audit/website-audit.service';
 import {
@@ -30,8 +30,18 @@ const FEATURE_NAMES = [
   'has_phone',
 ];
 
+interface OrgModelBundle {
+  logisticModel: TrainedLogisticModel;
+  forestModel: TrainedRandomForest;
+  tfidfModel: TfidfClassifierModel;
+  lastTrainedAt: string;
+  lastMetrics: Record<string, unknown>;
+}
+
 @Injectable()
-export class MlService {
+export class MlService implements OnModuleInit {
+  private readonly logger = new Logger(MlService.name);
+  private readonly orgModelCache = new Map<string, OrgModelBundle>();
   private logisticModel: TrainedLogisticModel | null = null;
   private forestModel: TrainedRandomForest | null = null;
   private tfidfModel: TfidfClassifierModel | null = null;
@@ -42,6 +52,55 @@ export class MlService {
     private readonly prisma: PrismaService,
     @Optional() private readonly websiteAuditService?: WebsiteAuditService,
   ) {}
+
+  async onModuleInit() {
+    try {
+      const saved = await this.prisma.mlModelState.findMany({
+        where: { algorithm: 'WORKSPACE_BUNDLE' },
+      });
+      for (const row of saved) {
+        const bundle = row.weightsJson as unknown as OrgModelBundle | null;
+        if (bundle?.logisticModel && bundle?.forestModel && bundle?.tfidfModel) {
+          this.orgModelCache.set(row.organizationId, bundle);
+          this.logisticModel = bundle.logisticModel;
+          this.forestModel = bundle.forestModel;
+          this.tfidfModel = bundle.tfidfModel;
+          this.lastTrainedAt = bundle.lastTrainedAt ?? row.updatedAt.toISOString();
+          this.lastMetrics = bundle.lastMetrics ?? null;
+        }
+      }
+    } catch (err: any) {
+      this.logger.warn(`Skipping initial ML model preload: ${err?.message || 'unavailable'}`);
+    }
+  }
+
+  private async ensureOrgModels(organizationId: string): Promise<OrgModelBundle> {
+    const cached = this.orgModelCache.get(organizationId);
+    if (cached) return cached;
+
+    try {
+      const saved = await this.prisma.mlModelState.findUnique({
+        where: {
+          organizationId_algorithm: { organizationId, algorithm: 'WORKSPACE_BUNDLE' },
+        },
+      });
+      const bundle = saved?.weightsJson as unknown as OrgModelBundle | null;
+      if (bundle?.logisticModel && bundle?.forestModel && bundle?.tfidfModel) {
+        this.orgModelCache.set(organizationId, bundle);
+        this.logisticModel = bundle.logisticModel;
+        this.forestModel = bundle.forestModel;
+        this.tfidfModel = bundle.tfidfModel;
+        this.lastTrainedAt = bundle.lastTrainedAt;
+        this.lastMetrics = bundle.lastMetrics;
+        return bundle;
+      }
+    } catch {
+      // Fall through to training
+    }
+
+    await this.trainModels(organizationId);
+    return this.orgModelCache.get(organizationId)!;
+  }
 
   private async ensureLeadsAudited(organizationId: string, leads: any[]): Promise<void> {
     if (!this.websiteAuditService || leads.length === 0) return;
@@ -197,10 +256,11 @@ export class MlService {
     );
     const kmeansRes = runKMeans(X, Math.min(4, X.length));
 
+    const lrEval = evaluateBinaryClassifier(y, lrPreds);
     this.lastTrainedAt = new Date().toISOString();
     this.lastMetrics = {
       datasetSize: X.length,
-      logisticRegression: evaluateBinaryClassifier(y, lrPreds),
+      logisticRegression: lrEval,
       randomForest: {
         ...evaluateBinaryClassifier(y, rfPreds),
         featureImportances: this.forestModel.featureImportances,
@@ -211,6 +271,35 @@ export class MlService {
         silhouetteScore: kmeansRes.silhouetteScore,
       },
     };
+
+    const bundle: OrgModelBundle = {
+      logisticModel: this.logisticModel,
+      forestModel: this.forestModel,
+      tfidfModel: this.tfidfModel,
+      lastTrainedAt: this.lastTrainedAt,
+      lastMetrics: this.lastMetrics,
+    };
+    this.orgModelCache.set(organizationId, bundle);
+
+    try {
+      await this.prisma.mlModelState.upsert({
+        where: {
+          organizationId_algorithm: { organizationId, algorithm: 'WORKSPACE_BUNDLE' },
+        },
+        update: {
+          weightsJson: bundle as any,
+          accuracy: lrEval.accuracy,
+        },
+        create: {
+          organizationId,
+          algorithm: 'WORKSPACE_BUNDLE',
+          weightsJson: bundle as any,
+          accuracy: lrEval.accuracy,
+        },
+      });
+    } catch (err: any) {
+      this.logger.warn(`Could not persist MlModelState: ${err?.message || 'unknown'}`);
+    }
 
     return {
       trainedAt: this.lastTrainedAt,
@@ -256,9 +345,7 @@ export class MlService {
   }
 
   async getWorkspaceMlOverview(organizationId: string) {
-    if (!this.logisticModel || !this.forestModel) {
-      await this.trainModels(organizationId);
-    }
+    const bundle = await this.ensureOrgModels(organizationId);
 
     const [leads, memberships] = await this.prisma.withWorkspace(organizationId, async (tx) => {
       const leadRows = await tx.lead.findMany({
@@ -325,8 +412,8 @@ export class MlService {
     const predictions = await Promise.all(
       leads.map(async (lead, idx) => {
         const features = featureRows[idx];
-        const lr = predictLogisticRegression(this.logisticModel!, features);
-        const rf = predictRandomForest(this.forestModel!, features);
+        const lr = predictLogisticRegression(bundle.logisticModel, features);
+        const rf = predictRandomForest(bundle.forestModel, features);
         const assignment = assignmentByLead.get(lead.id);
         const rawAvg = (lr.probability + rf.probability) / 2;
         const probability = this.calibrateLeadProbability(rawAvg, features);
@@ -360,8 +447,8 @@ export class MlService {
     );
 
     return {
-      trainedAt: this.lastTrainedAt,
-      metrics: this.lastMetrics,
+      trainedAt: bundle.lastTrainedAt,
+      metrics: bundle.lastMetrics,
       totalLeads: leads.length,
       activeReps,
       assignments: roundRobinResult.assignments,
@@ -379,13 +466,11 @@ export class MlService {
     );
     if (!lead) throw new NotFoundException(`Lead "${leadId}" not found`);
 
-    if (!this.logisticModel || !this.forestModel) {
-      await this.trainModels(organizationId);
-    }
+    const bundle = await this.ensureOrgModels(organizationId);
 
     const features = this.extractFeatures(lead);
-    const lr = predictLogisticRegression(this.logisticModel!, features);
-    const rf = predictRandomForest(this.forestModel!, features);
+    const lr = predictLogisticRegression(bundle.logisticModel, features);
+    const rf = predictRandomForest(bundle.forestModel, features);
 
     return {
       leadId: lead.id,

@@ -1,0 +1,11 @@
+model MlModelState {
+  id             String   @id @default(cuid())
+  organizationId String
+  algorithm      String
+  weightsJson    Json
+  accuracy       Float    @default(0)
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, algorithm])
+  @@map("ml_model_states")
+}
