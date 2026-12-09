@@ -220,73 +220,95 @@ export function LeadDetailSheet({
         <div className="flex-1 overflow-y-auto p-5 space-y-6">
           {activeTab === "ai" ? (
             <div className="space-y-4">
-              {Array.isArray(lead.scoreBreakdown) && lead.scoreBreakdown.length > 0 && (
-                <div className="rounded-xl border border-neutral-800 bg-neutral-900/70 overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setShowBreakdown((prev) => !prev)}
-                    className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-neutral-900 transition-colors"
-                  >
-                    <div>
-                      <p className="text-xs font-semibold text-white flex items-center gap-2">
-                        <span>View SEO &amp; Score Breakdown</span>
-                        {typeof lead.websiteHealthScore === "number" && (
-                          <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[10px]">
-                            Health: {lead.websiteHealthScore}/100
-                          </Badge>
-                        )}
-                        {typeof lead.predictionScore === "number" && (
-                          <Badge variant="outline" className="border-blue-500/30 bg-blue-500/10 text-blue-400 text-[10px]">
-                            ML Score: {lead.predictionScore}%
-                          </Badge>
-                        )}
-                      </p>
-                      {lead.auditReview && (
-                        <p className="text-[11px] text-neutral-400 mt-0.5">{lead.auditReview}</p>
-                      )}
-                    </div>
-                    {showBreakdown ? (
-                      <ChevronUp className="h-4 w-4 text-neutral-400 shrink-0" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4 text-neutral-400 shrink-0" />
-                    )}
-                  </button>
-                  {showBreakdown && (
-                    <div className="divide-y divide-neutral-800 border-t border-neutral-800">
-                      {lead.scoreBreakdown.map((item, idx) => (
-                        <div key={`${item.category}-${idx}`} className="px-4 py-2.5 flex items-start justify-between gap-3 text-xs">
-                          <div className="space-y-0.5">
-                            <div className="flex items-center gap-2">
-                              {item.passed ? (
-                                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                              ) : (
-                                <AlertTriangle className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-                              )}
-                              <span className="font-medium text-neutral-200">{item.category}</span>
-                            </div>
-                            <p className="text-[11px] text-neutral-400 pl-5">{item.reason}</p>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <Badge
-                              variant="outline"
-                              className={
-                                item.passed
-                                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[10px]"
-                                  : "border-rose-500/30 bg-rose-500/10 text-rose-400 text-[10px]"
-                              }
-                            >
-                              {item.passed ? "Pass" : "Fail"}
+              {(() => {
+                const breakdown =
+                  (Array.isArray(lead.scoreBreakdown) ? lead.scoreBreakdown : null) ??
+                  (Array.isArray(lead.customData?.scoreBreakdown)
+                    ? (lead.customData.scoreBreakdown as NonNullable<Lead["scoreBreakdown"]>)
+                    : null);
+                const healthScore =
+                  typeof lead.websiteHealthScore === "number"
+                    ? lead.websiteHealthScore
+                    : typeof lead.customData?.websiteHealthScore === "number"
+                      ? lead.customData.websiteHealthScore
+                      : null;
+                const predScore =
+                  typeof lead.predictionScore === "number"
+                    ? lead.predictionScore
+                    : typeof lead.customData?.predictionScore === "number"
+                      ? lead.customData.predictionScore
+                      : null;
+                const review = lead.auditReview ?? (typeof lead.customData?.auditReview === "string" ? lead.customData.auditReview : null);
+
+                if (!breakdown || breakdown.length === 0) return null;
+                return (
+                  <div className="rounded-xl border border-neutral-800 bg-neutral-900/70 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setShowBreakdown((prev) => !prev)}
+                      className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-neutral-900 transition-colors"
+                    >
+                      <div>
+                        <p className="text-xs font-semibold text-white flex items-center gap-2">
+                          <span>View SEO &amp; Score Breakdown</span>
+                          {healthScore !== null && (
+                            <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[10px]">
+                              Health: {healthScore}/100
                             </Badge>
-                            <span className="font-mono text-[11px] text-neutral-300">
-                              {item.pointsEarned}/{item.maxPoints}
-                            </span>
+                          )}
+                          {predScore !== null && (
+                            <Badge variant="outline" className="border-blue-500/30 bg-blue-500/10 text-blue-400 text-[10px]">
+                              ML Score: {predScore}%
+                            </Badge>
+                          )}
+                        </p>
+                        {review && (
+                          <p className="text-[11px] text-neutral-400 mt-0.5">{review}</p>
+                        )}
+                      </div>
+                      {showBreakdown ? (
+                        <ChevronUp className="h-4 w-4 text-neutral-400 shrink-0" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 text-neutral-400 shrink-0" />
+                      )}
+                    </button>
+                    {showBreakdown && (
+                      <div className="divide-y divide-neutral-800 border-t border-neutral-800">
+                        {breakdown.map((item, idx) => (
+                          <div key={`${item.category}-${idx}`} className="px-4 py-2.5 flex items-start justify-between gap-3 text-xs">
+                            <div className="space-y-0.5">
+                              <div className="flex items-center gap-2">
+                                {item.passed ? (
+                                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                                ) : (
+                                  <AlertTriangle className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                                )}
+                                <span className="font-medium text-neutral-200">{item.category}</span>
+                              </div>
+                              <p className="text-[11px] text-neutral-400 pl-5">{item.reason}</p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <Badge
+                                variant="outline"
+                                className={
+                                  item.passed
+                                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[10px]"
+                                    : "border-rose-500/30 bg-rose-500/10 text-rose-400 text-[10px]"
+                                }
+                              >
+                                {item.passed ? "Pass" : "Fail"}
+                              </Badge>
+                              <span className="font-mono text-[11px] text-neutral-300">
+                                {item.pointsEarned}/{item.maxPoints}
+                              </span>
+                            </div>
                           </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
               <AiIntelligencePanel lead={lead} onUpdated={onLeadUpdated} />
             </div>
           ) : activeTab === "contacts" ? (

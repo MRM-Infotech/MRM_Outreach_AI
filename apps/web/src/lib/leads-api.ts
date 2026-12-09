@@ -36,6 +36,7 @@ export interface Lead {
   scoreBreakdown?: ScoreBreakdownItem[] | null;
   auditReview?: string | null;
   lastAuditedAt?: string | null;
+  customData?: Record<string, any> | null;
   status: 'NEW' | 'READY' | 'ANALYZED' | 'QUALIFIED' | 'CONTACTED' | 'REPLIED' | 'CONVERTED' | 'NOT_INTERESTED' | 'INVALID';
   isArchived: boolean;
   createdAt: string;

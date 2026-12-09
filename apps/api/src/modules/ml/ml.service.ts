@@ -102,11 +102,22 @@ export class MlService implements OnModuleInit {
     return this.orgModelCache.get(organizationId)!;
   }
 
+  private getLeadAuditMeta(lead: any): Record<string, any> {
+    if (lead?.customData && typeof lead.customData === 'object' && !Array.isArray(lead.customData)) {
+      return lead.customData as Record<string, any>;
+    }
+    return {};
+  }
+
   private async ensureLeadsAudited(organizationId: string, leads: any[]): Promise<void> {
     if (!this.websiteAuditService || leads.length === 0) return;
     const staleCutoff = Date.now() - 24 * 60 * 60 * 1000;
     const targets = leads
-      .filter((l) => !l.lastAuditedAt || new Date(l.lastAuditedAt).getTime() < staleCutoff)
+      .filter((l) => {
+        const meta = this.getLeadAuditMeta(l);
+        const lastAudited = meta.lastAuditedAt ? new Date(meta.lastAuditedAt).getTime() : 0;
+        return !lastAudited || lastAudited < staleCutoff;
+      })
       .slice(0, 10);
 
     if (targets.length === 0) return;
@@ -115,11 +126,16 @@ export class MlService implements OnModuleInit {
       targets.map(async (lead) => {
         try {
           const audit = await this.websiteAuditService!.auditWebsite(lead.website);
-          const now = new Date();
-          lead.websiteHealthScore = audit.websiteHealthScore;
-          lead.scoreBreakdown = audit.breakdown;
-          lead.auditReview = audit.reviewSummary;
-          lead.lastAuditedAt = now;
+          const nowIso = new Date().toISOString();
+          const prevMeta = this.getLeadAuditMeta(lead);
+          const nextCustomData = {
+            ...prevMeta,
+            websiteHealthScore: audit.websiteHealthScore,
+            scoreBreakdown: audit.breakdown,
+            auditReview: audit.reviewSummary,
+            lastAuditedAt: nowIso,
+          };
+          lead.customData = nextCustomData;
           lead.websiteAudits = [
             {
               performanceScore: audit.performanceScore,
@@ -134,10 +150,7 @@ export class MlService implements OnModuleInit {
             await tx.lead.updateMany({
               where: { id: lead.id, organizationId },
               data: {
-                websiteHealthScore: audit.websiteHealthScore,
-                scoreBreakdown: audit.breakdown as any,
-                auditReview: audit.reviewSummary,
-                lastAuditedAt: now,
+                customData: nextCustomData as any,
               },
             });
             await tx.websiteAudit.create({
@@ -169,7 +182,8 @@ export class MlService implements OnModuleInit {
 
   private extractFeatures(lead: any): number[] {
     const audit = lead.websiteAudits?.[0];
-    const health = typeof lead.websiteHealthScore === 'number' ? lead.websiteHealthScore : null;
+    const meta = this.getLeadAuditMeta(lead);
+    const health = typeof meta.websiteHealthScore === 'number' ? meta.websiteHealthScore : null;
     const perf = audit?.performanceScore ?? health ?? 35;
     const seo = audit?.seoScore ?? health ?? 35;
     const hasHttps =
@@ -419,12 +433,14 @@ export class MlService implements OnModuleInit {
         const probability = this.calibrateLeadProbability(rawAvg, features);
         const predictionScore = Math.round(probability * 100);
 
-        if (lead.predictionScore !== predictionScore) {
+        const meta = this.getLeadAuditMeta(lead);
+        if (meta.predictionScore !== predictionScore) {
+          const nextCustom = { ...meta, predictionScore };
           await this.prisma
             .withWorkspace(organizationId, (tx) =>
               tx.lead.updateMany({
                 where: { id: lead.id, organizationId },
-                data: { predictionScore },
+                data: { customData: nextCustom as any },
               }),
             )
             .catch(() => null);
@@ -435,9 +451,9 @@ export class MlService implements OnModuleInit {
           businessName: lead.businessName,
           probability,
           predictionScore,
-          websiteHealthScore: lead.websiteHealthScore ?? null,
-          scoreBreakdown: lead.scoreBreakdown ?? null,
-          auditReview: lead.auditReview ?? null,
+          websiteHealthScore: meta.websiteHealthScore ?? null,
+          scoreBreakdown: meta.scoreBreakdown ?? null,
+          auditReview: meta.auditReview ?? null,
           topSignals: lr.topSignals,
           assignedToId: assignment?.assignedToId ?? null,
           assignedToName: assignment?.assignedToName ?? null,

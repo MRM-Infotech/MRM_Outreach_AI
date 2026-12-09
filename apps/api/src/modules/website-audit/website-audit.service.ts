@@ -236,6 +236,11 @@ export class WebsiteAuditService {
       this.auditWebsite(lead.website),
     ]);
 
+    const existingCustom =
+      lead.customData && typeof lead.customData === 'object' && !Array.isArray(lead.customData)
+        ? (lead.customData as Record<string, unknown>)
+        : {};
+
     await this.prisma.withWorkspace(organizationId, (tx) =>
       tx.lead.updateMany({
         where: { id: lead.id, organizationId },
@@ -246,10 +251,13 @@ export class WebsiteAuditService {
                 normalizedEmail: measured.extractedEmails[0].toLowerCase(),
               }
             : {}),
-          websiteHealthScore: liveAudit.websiteHealthScore,
-          scoreBreakdown: liveAudit.breakdown as any,
-          auditReview: liveAudit.reviewSummary,
-          lastAuditedAt: new Date(),
+          customData: {
+            ...existingCustom,
+            websiteHealthScore: liveAudit.websiteHealthScore,
+            scoreBreakdown: liveAudit.breakdown,
+            auditReview: liveAudit.reviewSummary,
+            lastAuditedAt: new Date().toISOString(),
+          } as any,
         },
       }),
     );

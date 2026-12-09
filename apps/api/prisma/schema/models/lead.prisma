@@ -39,11 +39,6 @@ model Lead {
   isArchived             Boolean                @default(false)
   deletedAt              DateTime?
   customData             Json?
-  websiteHealthScore     Int?
-  predictionScore        Int?
-  scoreBreakdown         Json?
-  auditReview            String?
-  lastAuditedAt          DateTime?
   lastAnalyzedAt         DateTime?
   createdAt              DateTime               @default(now())
   updatedAt              DateTime               @updatedAt
