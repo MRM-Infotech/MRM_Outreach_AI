@@ -116,6 +116,16 @@ export default function RegisterPage() {
   return (
     <div className="flex min-h-[calc(100vh-140px)] items-center justify-center bg-slate-50 px-4 py-12">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+        <div className="mb-4 flex items-center justify-center gap-2.5">
+          <img
+            src="/mrm.logo.jpeg"
+            alt="MRM InfoTech Logo"
+            className="h-10 w-10 rounded-xl object-cover shadow-sm"
+          />
+          <span className="text-base font-bold tracking-tight text-slate-900">
+            MRM <span className="text-blue-600">InfoTech</span>
+          </span>
+        </div>
         <AuthMascot mood={mood} />
 
         <div className="mt-4 text-center">

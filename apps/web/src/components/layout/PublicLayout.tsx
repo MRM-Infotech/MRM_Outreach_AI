@@ -45,9 +45,11 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
             href="/welcome"
             className="inline-flex items-center gap-2.5 font-headline text-base font-bold tracking-tight text-[#1B1B24]"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#3525CD] text-white">
-              <Layers className="h-4 w-4" aria-hidden="true" />
-            </span>
+            <img
+              src="/mrm.logo.jpeg"
+              alt="MRM InfoTech Logo"
+              className="h-8 w-8 rounded-lg object-cover shadow-xs"
+            />
             <span>MRM Outreach AI</span>
           </Link>
 

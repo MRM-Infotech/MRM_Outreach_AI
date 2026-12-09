@@ -1,13 +1,16 @@
 import Link from 'next/link';
-import { Layers } from 'lucide-react';
 
 export default function PublicFooter() {
   return (
     <footer className="border-t border-slate-800 bg-slate-900 text-slate-300">
       <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 py-12 sm:px-6 md:grid-cols-4 lg:px-8">
         <div>
-          <Link className="flex items-center gap-2 text-white" href="/">
-            <Layers className="h-5 w-5 text-blue-500" />
+          <Link className="flex items-center gap-2.5 text-white" href="/">
+            <img
+              src="/mrm.logo.jpeg"
+              alt="MRM InfoTech Logo"
+              className="h-8 w-8 rounded-lg object-cover shadow-sm"
+            />
             <span className="text-lg font-bold">MRM Outreach AI</span>
           </Link>
           <p className="mt-3 text-sm leading-relaxed text-slate-400">

@@ -178,9 +178,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               title="MRM Outreach AI"
               className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-white"
             >
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#635BFF] to-[#3B2FD9] text-white shadow-md">
-                <Layers className="h-5 w-5" aria-hidden="true" />
-              </div>
+              <img
+                src="/mrm.logo.jpeg"
+                alt="MRM InfoTech Logo"
+                className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-md"
+              />
               {!collapsed && (
                 <div className="min-w-0">
                   <p className="font-headline truncate text-[15px] font-bold tracking-tight text-white">

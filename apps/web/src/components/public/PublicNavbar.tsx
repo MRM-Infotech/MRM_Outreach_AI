@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { Menu, X, Layers } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 
 const NAV_LINKS = [
@@ -30,9 +30,11 @@ export default function PublicNavbar({
       <div className="mx-auto grid h-16 max-w-7xl grid-cols-2 items-center px-4 sm:px-6 lg:grid-cols-3 lg:px-8">
         {/* Left: Brand */}
         <Link className="flex items-center gap-2.5 justify-self-start" href="/">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white shadow-sm">
-            <Layers className="h-5 w-5" />
-          </div>
+          <img
+            src="/mrm.logo.jpeg"
+            alt="MRM InfoTech Logo"
+            className="h-9 w-9 rounded-lg object-cover shadow-sm"
+          />
           <span className="text-lg font-bold tracking-tight text-slate-900">
             MRM Outreach <span className="text-blue-600">AI</span>
           </span>
