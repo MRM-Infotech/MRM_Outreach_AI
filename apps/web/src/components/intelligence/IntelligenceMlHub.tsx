@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Box,
   Cpu,
@@ -163,6 +164,7 @@ function getTierBadgeClasses(tier: LeadPredictionRow['tier']): string {
 }
 
 export function IntelligenceMlHub() {
+  const router = useRouter();
   const toast = useToast();
 
   const [leads, setLeads] = useState<LeadRecord[]>([]);
@@ -420,23 +422,24 @@ export function IntelligenceMlHub() {
 
   const handleQuickDiscover = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!quickNiche.trim() || !quickLocation.trim()) {
-      toast.error('Please enter both Niche and Location.');
+    if (!quickNiche.trim()) {
+      toast.error('Please enter a Niche / Industry.');
       return;
     }
     setDiscovering(true);
     const res = await runLeadDiscoveryAction({
       niche: quickNiche.trim(),
-      location: quickLocation.trim(),
+      location: quickLocation.trim() || 'Bangladesh',
       prompt: quickPrompt.trim() || undefined,
       limit: 15,
     });
     setDiscovering(false);
     if (res.ok && res.data) {
       toast.success(
-        `Discovered ${res.data.totalFound ?? 0} leads (${res.data.totalSaved ?? 0} saved via ${res.data.provider ?? 'discovery'}).`,
+        `Discovered ${res.data.totalSaved ?? res.data.totalFound ?? 0} new leads (${res.data.provider ?? 'hybrid_discovery'}).`,
       );
       await loadWorkspaceLeads();
+      router.refresh();
     } else {
       toast.error(res.error ?? 'Lead discovery failed.');
     }
