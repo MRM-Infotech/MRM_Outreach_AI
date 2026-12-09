@@ -790,6 +790,7 @@ export class LeadsService {
     const where: Prisma.LeadWhereInput = {
       organizationId,
       deletedAt: null,
+      isArchived: false,
     };
 
     if (leadIds && leadIds.length > 0) {
@@ -869,7 +870,11 @@ export class LeadsService {
   async getStats(orgId?: string, role?: UserRole) {
     const organizationId = await this.getOrCreateDefaultOrgId(orgId);
     const data = await this.prisma.withWorkspace(organizationId, async (tx) => {
-      const baseWhere: Prisma.LeadWhereInput = { organizationId, deletedAt: null };
+      const baseWhere: Prisma.LeadWhereInput = {
+        organizationId,
+        deletedAt: null,
+        isArchived: false,
+      };
       const [
         totalLeads,
         leadsWithEmail,
@@ -923,6 +928,7 @@ export class LeadsService {
     const where: Prisma.LeadWhereInput = {
       organizationId,
       deletedAt: null,
+      isArchived: false,
     };
 
     if (leadIds && leadIds.length > 0) {
@@ -1126,5 +1132,29 @@ export class LeadsService {
     }
 
     return { pushed: rows.length };
+  }
+
+  async startNewSession(orgId?: string, userId?: string) {
+    const organizationId = await this.getOrCreateDefaultOrgId(orgId);
+    const result = await this.prisma.withWorkspace(organizationId, (tx) =>
+      tx.lead.updateMany({
+        where: { organizationId, deletedAt: null, isArchived: false },
+        data: { isArchived: true },
+      }),
+    );
+
+    await this.auditLogs.record({
+      organizationId,
+      userId,
+      action: 'LEADS_NEW_SESSION_STARTED',
+      entityType: 'Lead',
+      entityId: 'session',
+      metadata: { archivedCount: result.count },
+    });
+
+    return {
+      archivedCount: result.count,
+      message: 'New session started successfully',
+    };
   }
 }

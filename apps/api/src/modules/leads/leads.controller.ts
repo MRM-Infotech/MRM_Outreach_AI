@@ -134,6 +134,12 @@ export class LeadsController {
   }
 
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
+  @Post('new-session')
+  startNewSession(@CurrentAuth() auth: AuthContext) {
+    return this.leadsService.startNewSession(auth.organizationId, auth.userId);
+  }
+
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Post('discover')
   discoverLeads(
     @Body() body: { prompt?: string; niche: string; location: string; limit?: number; targetUrls?: string[] },

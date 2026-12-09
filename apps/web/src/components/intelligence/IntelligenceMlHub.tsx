@@ -10,10 +10,12 @@ import {
   FlaskConical,
   Play,
   RefreshCw,
+  RotateCcw,
   Sparkles,
 } from 'lucide-react';
 import { leadsListResponseSchema, type LeadRecord } from '@/contracts';
 import { exportLeadsAction, runLeadDiscoveryAction } from '@/actions/leads.actions';
+import { apiRequest } from '@/lib/api-client';
 import { dashboardService } from '@/services/dashboard.service';
 import { leadsService } from '@/services/leads.service';
 import { Button } from '@/components/ui/button';
@@ -197,6 +199,8 @@ export function IntelligenceMlHub() {
 
   const [selectedAlgo, setSelectedAlgo] = useState<SandboxAlgoId>('RANDOM_FOREST');
   const [selectedLeadId, setSelectedLeadId] = useState<string>('');
+  const [newSessionModalOpen, setNewSessionModalOpen] = useState(false);
+  const [startingNewSession, setStartingNewSession] = useState(false);
   const [playgroundRunning, setPlaygroundRunning] = useState(false);
   const [playgroundResult, setPlaygroundResult] = useState<Record<string, unknown> | null>(null);
 
@@ -457,6 +461,46 @@ export function IntelligenceMlHub() {
     }
   };
 
+  const handleConfirmNewSession = async (exportFirst: boolean) => {
+    setStartingNewSession(true);
+    try {
+      if (exportFirst) {
+        const expRes = await exportLeadsAction('csv', {});
+        if (!expRes.ok) {
+          toast.error(expRes.error ?? 'Failed to export CSV before starting new session.');
+          return;
+        }
+      }
+
+      const res = await apiRequest<{ archivedCount?: number; message?: string }>(
+        '/leads/new-session',
+        { method: 'POST' },
+      );
+
+      if (!res.ok) {
+        toast.error(res.error ?? 'Failed to start a new session.');
+        return;
+      }
+
+      setNewSessionModalOpen(false);
+      setLeads([]);
+      setMlPredictions({});
+      setMlClusters([]);
+      setSelectedLeadId('');
+      setDbStats({
+        totalLeads: 0,
+        leadsWithEmail: 0,
+        leadsWithPhone: 0,
+        leadsWithWebsite: 0,
+      });
+      await loadWorkspaceLeads();
+      router.refresh();
+      toast.success('New session started. Ready to collect fresh leads!');
+    } finally {
+      setStartingNewSession(false);
+    }
+  };
+
   return (
     <div className="mx-auto w-full max-w-[1440px] space-y-6 p-4 sm:p-6">
       <section className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
@@ -528,6 +572,14 @@ export function IntelligenceMlHub() {
           >
             <Download className="h-3.5 w-3.5 text-[#5A5D72]" aria-hidden="true" />
             Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => setNewSessionModalOpen(true)}
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            New Session
           </button>
         </div>
       </section>
@@ -958,6 +1010,55 @@ export function IntelligenceMlHub() {
           </section>
         </div>
       </div>
+
+      {newSessionModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="new-session-modal-title"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[#E4E6F1] bg-white p-6 shadow-xl">
+            <h3 id="new-session-modal-title" className="font-headline text-base font-bold text-[#181826]">
+              Start a New Lead Session?
+            </h3>
+            <p className="mt-2 text-xs leading-relaxed text-[#5A5D72]">
+              You currently have{' '}
+              <strong className="text-[#181826]">{dbStats?.totalLeads ?? leads.length}</strong> active
+              leads. Starting a new session will archive these leads and give you a clean workspace.
+              Make sure you have exported your CSV/Excel file first.
+            </p>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={startingNewSession}
+                onClick={() => setNewSessionModalOpen(false)}
+                className="rounded-lg border border-[#E4E6F1] bg-white px-3.5 py-2 text-xs font-semibold text-[#5A5D72] hover:bg-[#F5F6FB] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={startingNewSession}
+                onClick={() => void handleConfirmNewSession(true)}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Export CSV &amp; Start New
+              </button>
+              <button
+                type="button"
+                disabled={startingNewSession}
+                onClick={() => void handleConfirmNewSession(false)}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                {startingNewSession ? 'Archiving...' : 'Start New Session'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

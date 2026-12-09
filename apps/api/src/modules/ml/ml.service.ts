@@ -218,7 +218,7 @@ export class MlService implements OnModuleInit {
   async trainModels(organizationId: string) {
     const leads = await this.prisma.withWorkspace(organizationId, (tx) =>
       tx.lead.findMany({
-        where: { organizationId, deletedAt: null },
+        where: { organizationId, deletedAt: null, isArchived: false },
         include: { websiteAudits: { orderBy: { createdAt: 'desc' }, take: 1 } },
         take: 500,
       }),
@@ -363,7 +363,7 @@ export class MlService implements OnModuleInit {
 
     const [leads, memberships] = await this.prisma.withWorkspace(organizationId, async (tx) => {
       const leadRows = await tx.lead.findMany({
-        where: { organizationId, deletedAt: null },
+        where: { organizationId, deletedAt: null, isArchived: false },
         include: { websiteAudits: { orderBy: { createdAt: 'desc' }, take: 1 } },
         orderBy: { createdAt: 'desc' },
         take: 50,
@@ -500,7 +500,7 @@ export class MlService implements OnModuleInit {
   async clusterLeads(organizationId: string, k = 3) {
     const leads = await this.prisma.withWorkspace(organizationId, (tx) =>
       tx.lead.findMany({
-        where: { organizationId, deletedAt: null },
+        where: { organizationId, deletedAt: null, isArchived: false },
         include: { websiteAudits: { orderBy: { createdAt: 'desc' }, take: 1 } },
         take: 300,
       }),

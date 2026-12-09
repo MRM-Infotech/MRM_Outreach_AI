@@ -112,7 +112,11 @@ export class ProExportService {
   }
 
   async queryFilteredLeads(organizationId: string, q: ProExportQuery): Promise<Lead[]> {
-    const where: Prisma.LeadWhereInput = { organizationId, deletedAt: null };
+    const where: Prisma.LeadWhereInput = {
+      organizationId,
+      deletedAt: null,
+      isArchived: false,
+    };
 
     if (q.leadIds && q.leadIds.length > 0) {
       where.id = { in: q.leadIds };
