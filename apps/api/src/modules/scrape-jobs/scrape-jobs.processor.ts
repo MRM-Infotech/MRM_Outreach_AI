@@ -14,8 +14,9 @@ import { getWorkerHeaders, getWorkerUrl } from '../../common/utils/worker-client
 import {
   normalizeBusinessName,
   normalizeDomain,
-  normalizeEmail,
 } from '../leads/utils/csv-parser.util';
+import { ScraperService } from '../scraper/scraper.service';
+import { LeadValidatorUtil } from '../scraper/utils/lead-validator.util';
 
 interface ScrapeJobPayload {
   organizationId: string;
@@ -48,6 +49,7 @@ export class ScrapeJobsProcessor implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly queueService: QueueService,
+    private readonly scraperService: ScraperService,
   ) {}
 
   onModuleInit() {
@@ -128,25 +130,57 @@ export class ScrapeJobsProcessor implements OnModuleInit, OnModuleDestroy {
       let skippedCount = 0;
       const createdLeadIds: string[] = [];
 
-      await this.prisma.withWorkspace(organizationId, async (tx) => {
-        for (const item of items) {
-          if (item.status !== 'ok') continue;
+      // Pre-validate scraped items outside the DB transaction (DNS MX + HTTP/HTML gate)
+      const validatedItems: Array<{
+        url: string;
+        domain: string | null;
+        derivedBusinessName: string;
+        normalizedName: string;
+        snippet?: string;
+        validEmails: string[];
+      }> = [];
 
-          const domain = normalizeDomain(item.url);
-          const derivedBusinessName =
-            item.page_title?.trim() || domain || item.url;
-          const normalizedName = normalizeBusinessName(derivedBusinessName);
+      for (const item of items) {
+        if (item.status !== 'ok') continue;
+        const cleanUrl = LeadValidatorUtil.normalizeWebsite(item.url);
+        if (!cleanUrl) {
+          skippedCount++;
+          continue;
+        }
+        const domain = normalizeDomain(cleanUrl);
+        const derivedBusinessName = (item.page_title?.trim() || domain || cleanUrl).trim();
+        if (!LeadValidatorUtil.isValidBusinessName(derivedBusinessName)) {
+          skippedCount++;
+          continue;
+        }
 
-          const rawEmails = Array.isArray(item.emails) ? item.emails : [];
-          const normalizedEmails = Array.from(
-            new Set(
-              rawEmails
-                .map((e) => normalizeEmail(e))
-                .filter((e): e is string => Boolean(e)),
-            ),
+        const rawEmails = Array.isArray(item.emails) ? item.emails : [];
+        let validEmails = await this.scraperService.filterValidEmails(rawEmails);
+        if (validEmails.length === 0) {
+          const scraped = await this.scraperService.scrapeWebsiteForLead(
+            derivedBusinessName,
+            cleanUrl,
           );
+          if (scraped?.email) {
+            validEmails = [scraped.email];
+          }
+        }
 
-          if (normalizedEmails.length === 0) {
+        validatedItems.push({
+          url: cleanUrl,
+          domain,
+          derivedBusinessName,
+          normalizedName: normalizeBusinessName(derivedBusinessName),
+          snippet: item.snippet,
+          validEmails,
+        });
+      }
+
+      await this.prisma.withWorkspace(organizationId, async (tx) => {
+        for (const item of validatedItems) {
+          const { url, domain, derivedBusinessName, normalizedName, validEmails } = item;
+
+          if (validEmails.length === 0) {
             foundCount++;
             const existingByDomain = domain
               ? await tx.lead.findFirst({
@@ -168,11 +202,11 @@ export class ScrapeJobsProcessor implements OnModuleInit, OnModuleDestroy {
                 organizationId,
                 businessName: derivedBusinessName.slice(0, 200),
                 normalizedBusinessName: normalizedName,
-                website: item.url,
+                website: url,
                 normalizedDomain: domain,
                 aiSummary: item.snippet?.slice(0, 1500) || null,
                 sourceName: 'WEB_SCRAPE',
-                sourceUrl: item.url,
+                sourceUrl: url,
                 sourceReference: scrapeJobId,
                 status: 'NEW',
               },
@@ -182,7 +216,7 @@ export class ScrapeJobsProcessor implements OnModuleInit, OnModuleDestroy {
             continue;
           }
 
-          for (const cleanEmail of normalizedEmails) {
+          for (const cleanEmail of validEmails) {
             foundCount++;
             const existing = await tx.lead.findFirst({
               where: {
@@ -202,13 +236,13 @@ export class ScrapeJobsProcessor implements OnModuleInit, OnModuleDestroy {
                 organizationId,
                 businessName: derivedBusinessName.slice(0, 200),
                 normalizedBusinessName: normalizedName,
-                website: item.url,
+                website: url,
                 normalizedDomain: domain || normalizeDomain(undefined, cleanEmail),
                 businessEmail: cleanEmail,
                 normalizedEmail: cleanEmail,
                 aiSummary: item.snippet?.slice(0, 1500) || null,
                 sourceName: 'WEB_SCRAPE',
-                sourceUrl: item.url,
+                sourceUrl: url,
                 sourceReference: scrapeJobId,
                 status: 'NEW',
               },

@@ -1,5 +1,13 @@
 import { apiClient } from './api';
 
+export interface ScoreBreakdownItem {
+  category: string;
+  passed: boolean;
+  pointsEarned: number;
+  maxPoints: number;
+  reason: string;
+}
+
 export interface Lead {
   id: string;
   organizationId: string;
@@ -23,6 +31,11 @@ export interface Lead {
   problem: string | null;
   aiSummary: string | null;
   rating: string | null;
+  websiteHealthScore?: number | null;
+  predictionScore?: number | null;
+  scoreBreakdown?: ScoreBreakdownItem[] | null;
+  auditReview?: string | null;
+  lastAuditedAt?: string | null;
   status: 'NEW' | 'READY' | 'ANALYZED' | 'QUALIFIED' | 'CONTACTED' | 'REPLIED' | 'CONVERTED' | 'NOT_INTERESTED' | 'INVALID';
   isArchived: boolean;
   createdAt: string;

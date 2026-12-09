@@ -1,5 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { WebsiteAuditService } from '../website-audit/website-audit.service';
 import {
   predictLogisticRegression,
   trainLogisticRegression,
@@ -37,17 +38,92 @@ export class MlService {
   private lastTrainedAt: string | null = null;
   private lastMetrics: Record<string, unknown> | null = null;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly websiteAuditService?: WebsiteAuditService,
+  ) {}
+
+  private async ensureLeadsAudited(organizationId: string, leads: any[]): Promise<void> {
+    if (!this.websiteAuditService || leads.length === 0) return;
+    const staleCutoff = Date.now() - 24 * 60 * 60 * 1000;
+    const targets = leads
+      .filter((l) => !l.lastAuditedAt || new Date(l.lastAuditedAt).getTime() < staleCutoff)
+      .slice(0, 10);
+
+    if (targets.length === 0) return;
+
+    await Promise.all(
+      targets.map(async (lead) => {
+        try {
+          const audit = await this.websiteAuditService!.auditWebsite(lead.website);
+          const now = new Date();
+          lead.websiteHealthScore = audit.websiteHealthScore;
+          lead.scoreBreakdown = audit.breakdown;
+          lead.auditReview = audit.reviewSummary;
+          lead.lastAuditedAt = now;
+          lead.websiteAudits = [
+            {
+              performanceScore: audit.performanceScore,
+              seoScore: audit.seoScore,
+              mobileFriendly: audit.mobileFriendly,
+              hasHttps: audit.hasHttps,
+              summary: audit.reviewSummary,
+            },
+          ];
+
+          await this.prisma.withWorkspace(organizationId, async (tx) => {
+            await tx.lead.updateMany({
+              where: { id: lead.id, organizationId },
+              data: {
+                websiteHealthScore: audit.websiteHealthScore,
+                scoreBreakdown: audit.breakdown as any,
+                auditReview: audit.reviewSummary,
+                lastAuditedAt: now,
+              },
+            });
+            await tx.websiteAudit.create({
+              data: {
+                organizationId,
+                leadId: lead.id,
+                url: lead.website || 'N/A',
+                status: audit.reachable ? 'COMPLETED' : 'FAILED',
+                performanceScore: audit.performanceScore,
+                seoScore: audit.seoScore,
+                mobileFriendly: audit.mobileFriendly,
+                summary: audit.reviewSummary,
+                evidence: {
+                  hasHttps: audit.hasHttps,
+                  websiteHealthScore: audit.websiteHealthScore,
+                  outreachOpportunityScore: audit.outreachOpportunityScore,
+                  loadTimeMs: audit.loadTimeMs,
+                  breakdown: audit.breakdown,
+                } as any,
+              },
+            });
+          });
+        } catch {
+          // Keep pipeline resilient if individual audit update fails
+        }
+      }),
+    );
+  }
 
   private extractFeatures(lead: any): number[] {
     const audit = lead.websiteAudits?.[0];
+    const health = typeof lead.websiteHealthScore === 'number' ? lead.websiteHealthScore : null;
+    const perf = audit?.performanceScore ?? health ?? 35;
+    const seo = audit?.seoScore ?? health ?? 35;
+    const hasHttps =
+      audit?.evidence?.hasHttps ?? Boolean(lead.website?.startsWith('https://'));
     return [
       lead.website ? 1 : 0,
-      lead.website?.startsWith('https://') ? 1 : 0,
+      hasHttps ? 1 : 0,
       audit?.hasMobileViewport || audit?.mobileFriendly ? 1 : 0,
-      (audit?.performanceScore ?? 50) / 100,
-      (audit?.seoScore ?? 50) / 100,
-      (lead.emailStatus ?? lead.emailValidationStatus) === 'VALID' ? 1 : 0,
+      perf / 100,
+      seo / 100,
+      (lead.emailStatus ?? lead.emailValidationStatus) === 'VALID' || Boolean(lead.businessEmail)
+        ? 1
+        : 0,
       lead.businessPhone || lead.phone ? 1 : 0,
     ];
   }
@@ -74,6 +150,8 @@ export class MlService {
         take: 500,
       }),
     );
+
+    await this.ensureLeadsAudited(organizationId, leads);
 
     const baseline = this.getSyntheticBaselineDataset();
     const X: number[][] = [];
@@ -197,6 +275,8 @@ export class MlService {
       return [leadRows, memberRows] as const;
     });
 
+    await this.ensureLeadsAudited(organizationId, leads);
+
     const activeReps: AssigneeCandidate[] = memberships
       .filter((m) => m.user?.isActive)
       .map((m, idx) => ({
@@ -242,23 +322,42 @@ export class MlService {
       };
     });
 
-    const predictions = leads.map((lead, idx) => {
-      const features = featureRows[idx];
-      const lr = predictLogisticRegression(this.logisticModel!, features);
-      const rf = predictRandomForest(this.forestModel!, features);
-      const assignment = assignmentByLead.get(lead.id);
-      const rawAvg = (lr.probability + rf.probability) / 2;
-      const probability = this.calibrateLeadProbability(rawAvg, features);
-      return {
-        leadId: lead.id,
-        businessName: lead.businessName,
-        probability,
-        topSignals: lr.topSignals,
-        assignedToId: assignment?.assignedToId ?? null,
-        assignedToName: assignment?.assignedToName ?? null,
-        cluster: kmeansRes.assignments[idx] ?? 0,
-      };
-    });
+    const predictions = await Promise.all(
+      leads.map(async (lead, idx) => {
+        const features = featureRows[idx];
+        const lr = predictLogisticRegression(this.logisticModel!, features);
+        const rf = predictRandomForest(this.forestModel!, features);
+        const assignment = assignmentByLead.get(lead.id);
+        const rawAvg = (lr.probability + rf.probability) / 2;
+        const probability = this.calibrateLeadProbability(rawAvg, features);
+        const predictionScore = Math.round(probability * 100);
+
+        if (lead.predictionScore !== predictionScore) {
+          await this.prisma
+            .withWorkspace(organizationId, (tx) =>
+              tx.lead.updateMany({
+                where: { id: lead.id, organizationId },
+                data: { predictionScore },
+              }),
+            )
+            .catch(() => null);
+        }
+
+        return {
+          leadId: lead.id,
+          businessName: lead.businessName,
+          probability,
+          predictionScore,
+          websiteHealthScore: lead.websiteHealthScore ?? null,
+          scoreBreakdown: lead.scoreBreakdown ?? null,
+          auditReview: lead.auditReview ?? null,
+          topSignals: lr.topSignals,
+          assignedToId: assignment?.assignedToId ?? null,
+          assignedToName: assignment?.assignedToName ?? null,
+          cluster: kmeansRes.assignments[idx] ?? 0,
+        };
+      }),
+    );
 
     return {
       trainedAt: this.lastTrainedAt,
